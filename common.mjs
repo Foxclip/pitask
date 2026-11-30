@@ -10,6 +10,13 @@ export function generateRandomString(length = 10) {
     return result;
 }
 
+export function isSubset(obj1, obj2) {
+    return Object.keys(obj1).every(key =>
+        Object.prototype.hasOwnProperty.call(obj2, key)
+        && Object.is(obj1[key], obj2[key])
+    );
+}
+
 export function withTimeout(promise, ms, label) {
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {

@@ -1,0 +1,44 @@
+{
+    "name": "hello-tool",
+    "steps": [
+        {
+            "from": "test",
+            "rpc": { "type": "get_state" },
+            "expect": {
+                "sessionId": "session-id",
+                "sessionFile": "/path/to/file.jsonl",
+                "model": { "id": "Qwen3.8-27B-UD-Q3_K_XL" }
+            }
+        },
+        {
+            "from": "test",
+            "rpc": { "type": "prompt", "message": "Hello tool" },
+            "expect": { "disposition": "started" },
+            "events": [
+                { "type": "agent_start" },
+                { "type": "turn_start" },
+                { "type": "message_end", "message": { "role": "user" } },
+                { "type": "message_end", "message": { "role": "assistant", "stopReason": "toolUse" } },
+                { "type": "tool_execution_start", "toolName": "bash", "args": { "command": "ls" } },
+                { "type": "tool_execution_update", "toolName": "bash" },
+                { "type": "tool_execution_end", "toolName": "bash", "isError": false },
+                { "type": "message_end", "message": { "role": "toolResult", "toolName": "bash" } },
+                { "type": "message_end", "message": { "role": "assistant", "stopReason": "stop" } },
+                { "type": "turn_end" },
+                { "type": "agent_end" },
+                { "type": "agent_settled", "aborted": false }
+            ]
+        },
+        {
+            "from": "mock",
+            "on": { "type": "prompt", "message": "Hello tool" },
+            "turn": [
+                {
+                    "think": "I should list the directory",
+                    "tool": { "name": "bash", "args": { "command": "ls" }, "result": "line1\nline2" }
+                },
+                { "think": "The command finished", "text": "Here is the result." }
+            ]
+        }
+    ]
+}

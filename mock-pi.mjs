@@ -1,5 +1,6 @@
+import EventEmitter from "node:events";
 import { ChunkProcessor } from "./chunk_processor.mjs";
-import { generateRandomString } from "./common.mjs";
+import { generateRandomString, withTimeout, isSubset } from "./common.mjs";
 import { pathToFileURL } from "node:url";
 
 const apiName = "openai-completions";
@@ -13,6 +14,8 @@ const contextWindow = 262144;
 const defaultThinkText = "I need to say hi";
 const defaultText = "Hi!";
 
+const rpcTimeoutMs = 1000;
+
 export class MockPiProcess {
 
     write = (obj) => process.stdout.write(`${JSON.stringify(obj)}\n`);
@@ -21,11 +24,18 @@ export class MockPiProcess {
     agentMessages = [];
     sessionMessages = [];
     userMessageCount = 0;
+    eventEmitter;
+    chunkProcessor;
+    scenarioMode = false;
 
     constructor(write) {
         if (write) {
             this.write = write;
         }
+        this.eventEmitter = new EventEmitter();
+        this.chunkProcessor = new ChunkProcessor();
+        process.stdin.on("data", (chunk) => this.onDataArrive(chunk));
+        this.startup();
     }
 
     writeObj(obj) {
@@ -42,15 +52,28 @@ export class MockPiProcess {
         });
     }
 
+    onDataArrive(chunk) {
+        const records = this.chunkProcessor.getRecords(chunk);
+        for (const record of records) {
+            if (this.scenarioMode) {
+                this.eventEmitter.emit("record", record);
+            } else {
+                this.handle(record);
+            }
+        }
+    }
+
     handle(record) {
         if (record.type === "get_state") {
             this.sendState(record.id);
         } else if (record.type === "prompt") {
             this.promptResponse(record.id, record.message);
-            runScenario(this, record.message);
+            this.thinkWithMessage(defaultThinkText, defaultText);
             this.endTurn();
             this.endAgent();
             this.settle();
+        } else if (record.type === "testScenario") {
+            this.runScenario(record.scenario);
         }
     }
 
@@ -349,7 +372,7 @@ export class MockPiProcess {
         this.turnToolResults.push(toolResultMessage);
     }
 
-    sendMessage(thinkText, messageText) {
+    thinkWithMessage(thinkText, messageText) {
         const responseId = `chatcmpl-${generateRandomString(32)}`;
 
         // message start
@@ -496,40 +519,54 @@ export class MockPiProcess {
             aborted: false
         });
     }
-}
 
-// prompt text -> scenario function (receives the mock, emits its stream)
-const scenarios = {
-    "Hello": (m) => m.sendMessage(defaultThinkText, defaultText),
-    "Hello tool": (m) => {
-        const toolCallId = m.thinkWithToolCall(
-            "I should list the directory",
-            "bash",
-            { command: "ls" },
-            JSON.stringify({ command: "ls" })
-        );
-        m.toolExecute(toolCallId, "bash", { command: "ls" }, "line1\nline2");
-        m.sendMessage("The command finished", "Here is the result.");
+    end() {
+        this.endTurn();
+        this.endAgent();
+        this.settle();
     }
-};
 
-function runScenario(m, message) {
-    const scenario = scenarios[message];
-    if (scenario) {
-        scenario(m);
-    } else {
-        m.sendMessage(defaultThinkText, defaultText);
+    waitForRecord(expectedRecord) {
+        return new Promise((resolve, reject) => {
+            const onRecord = (record) => {
+                if (isSubset(expectedRecord, record)) {
+                    this.eventEmitter.off("record", onRecord);
+                    resolve(record);
+                }
+            };
+            this.eventEmitter.on("record", onRecord);
+        });
     }
+
+    waitForMessage(message) {
+        return this.waitForRecord({ type: "prompt", message: message });
+    }
+
+    async runScenario(scenario) {
+        this.scenarioMode = true;
+        const mockSteps = scenario.steps.filter((step) => {
+            step.from === "mock";
+        });
+        for (const step of mockSteps) {
+            const record = await withTimeout(this.waitForMessage(step.on.message), rpcTimeoutMs);
+            this.promptResponse(record.id, record.message);
+            for (const turnStep of step.turn) {
+                if (Object.hasOwn(turnStep, "tool")) {
+                    const tool = turnStep.tool;
+                    const toolCallId = this.thinkWithToolCall(turnStep.think, tool.name, tool.args);
+                    this.toolExecute(toolCallId, tool.name, tool.args, tool.result);
+                } else {
+                    this.thinkWithMessage(turnStep.think, turnStep.text);
+                }
+                this.endTurn();
+            }
+            this.end();
+        }
+    }
+
 }
 
 // CLI mode: run as a standalone mock pi rpc process
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const mock = new MockPiProcess();
-    mock.startup();
-    const chunkProcessor = new ChunkProcessor();
-    process.stdin.on("data", (chunk) => {
-        for (const record of chunkProcessor.getRecords(chunk)) {
-            mock.handle(record);
-        }
-    });
 }
