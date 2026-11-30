@@ -69,10 +69,8 @@ export class MockPiProcess {
     handle(record) {
         if (record.type === "prompt") {
             this.promptResponse(record.id, record.message);
-            this.thinkWithMessage(defaultThinkText, defaultText);
-            this.endTurn();
-            this.endAgent();
-            this.settle();
+            this.think({ thinkText: defaultThinkText, messageText: defaultText });
+            this.end();
         } else if (record.type === "testScenario") {
             this.testScenarioResponse();
             this.runScenario(record.scenario);
@@ -166,9 +164,20 @@ export class MockPiProcess {
         this.sessionMessages.push(userMessage);
     }
 
-    thinkWithToolCall(thinkText, toolName, toolArgs, toolText = JSON.stringify(toolArgs)) {
-        const toolCallId = generateRandomString(32);
+    think({ thinkText, tool, messageText }) {
+        if (tool) {
+            if (!tool.text) {
+                tool.text = JSON.stringify(tool.args);
+            }
+        }
+
+        let content = [];
+        let toolCall;
+        let toolCallId;
         const responseId = `chatcmpl-${generateRandomString(32)}`;
+        let thinkContentIndex;
+        let messageContentIndex;
+        let toolCallContentIndex;
 
         // message start
         this.writeObj({
@@ -185,104 +194,156 @@ export class MockPiProcess {
             }   
         });
 
-        // thinking start
-        this.writeObj({
-            type: "message_update",
-            usage: {},
-            assistantMessageEvent: {
-                type: "thinking_start",
-                contentIndex: 0
-            }
-        });
-
-        // thinking delta
-        const words = thinkText.split(" ");
-        for (const word of words) {
+        if (thinkText) {
+            thinkContentIndex = content.length;
+            // thinking start
             this.writeObj({
                 type: "message_update",
                 usage: {},
                 assistantMessageEvent: {
-                    type: "thinking_delta",
-                    contentIndex: 0,
-                    delta: word
+                    type: "thinking_start",
+                    contentIndex: thinkContentIndex
                 }
+            });
+            // thinking delta
+            const words = thinkText.split(" ");
+            for (const word of words) {
+                this.writeObj({
+                    type: "message_update",
+                    usage: {},
+                    assistantMessageEvent: {
+                        type: "thinking_delta",
+                        contentIndex: thinkContentIndex,
+                        delta: word
+                    }
+                });
+            }
+            content.push({
+                type: "thinking",
+                thinking: thinkText,
+                thinkingSignature: "reasoning_content"
+            });
+        }
+        
+        if (messageText) {
+            messageContentIndex = content.length;
+            // text start
+            this.writeObj({
+                type: "message_update",
+                usage: {},
+                assistantMessageEvent: {
+                    type: "text_start",
+                    contentIndex: messageContentIndex
+                }
+            });
+            // text delta
+            const textWords = messageText.split(" ");
+            for (const word of textWords) {
+                this.writeObj({
+                    type: "message_update",
+                    usage: {},
+                    assistantMessageEvent: {
+                        type: "text_delta",
+                        contentIndex: messageContentIndex,
+                        delta: word
+                    }
+                });
+            }
+            content.push({
+                type: "text",
+                text: messageText
             });
         }
 
-        // toolcall start
-        this.writeObj({
-            type: "message_update",
-            usage: {},
-            assistantMessageEvent: {
-                type: "toolcall_start",
-                contentIndex: 1,
-                id: toolCallId,
-                toolName: toolName
-            }
-        });
-
-        // toolcall delta
-        const toolWords = toolText.split(" ");
-        for (const word of toolWords) {
+        if (tool) {
+            toolCallContentIndex = content.length;
+            toolCallId = generateRandomString(32);
+            // toolcall start
             this.writeObj({
                 type: "message_update",
                 usage: {},
                 assistantMessageEvent: {
-                    type: "toolcall_delta",
-                    contentIndex: 1,
-                    delta: word
+                    type: "toolcall_start",
+                    contentIndex: toolCallContentIndex,
+                    id: toolCallId,
+                    toolName: tool.name
                 }
             });
+            // toolcall delta
+            const toolWords = tool.text.split(" ");
+            for (const word of toolWords) {
+                this.writeObj({
+                    type: "message_update",
+                    usage: {},
+                    assistantMessageEvent: {
+                        type: "toolcall_delta",
+                        contentIndex: toolCallContentIndex,
+                        delta: word
+                    }
+                });
+            }
         }
 
         // thinking end
-        this.writeObj({
-            type: "message_update",
-            usage: {},
-            assistantMessageEvent: {
-                type: "thinking_end",
-                contentIndex: 0,
-                content: thinkText
-            }
-        });
+        if (thinkText) {
+            this.writeObj({
+                type: "message_update",
+                usage: {},
+                assistantMessageEvent: {
+                    type: "thinking_end",
+                    contentIndex: thinkContentIndex,
+                    content: thinkText
+                }
+            });
+        }
 
-        const toolCall = {
-            type: "toolCall",
-            id: toolCallId,
-            name: toolName,
-            arguments: toolArgs
-        };
+        // text end
+        if (messageText) {
+            this.writeObj({
+                type: "message_update",
+                usage: {},
+                assistantMessageEvent: {
+                    type: "text_end",
+                    contentIndex: messageContentIndex,
+                    content: messageText
+                }
+            });
+        }
 
         // toolcall end
-        this.writeObj({
-            type: "message_update",
-            usage: {},
-            assistantMessageEvent: {
-                type: "toolcall_end",
-                contentIndex: 1,
-                toolCall: toolCall
-            }
-        });
+        if (tool) {
+            toolCall = {
+                type: "toolCall",
+                id: toolCallId,
+                name: tool.name,
+                arguments: tool.args
+            };
+            this.writeObj({
+                type: "message_update",
+                usage: {},
+                assistantMessageEvent: {
+                    type: "toolcall_end",
+                    contentIndex: toolCallContentIndex,
+                    toolCall: toolCall
+                }
+            });
+            content.push(toolCall);
+        }
 
         // message end
+        const stopReason = tool ? "toolUse" : "stop";
+        const rawStopReason = tool ? "tool_calls" : "stop";
         const message = {
             role: "assistant",
-            content: [
-                {
-                    type: "thinking",
-                    thinking: thinkText,
-                    thinkingSignature: "reasoning_content"
-                },
-                toolCall
-            ],
+            content: content,
             api: apiName,
             provider: providerName,
             model: modelName,
             usage: {},
-            stopReason: "toolUse",
+            stopReason: stopReason,
             timestamp: Date.now(),
             responseId: responseId,
-            rawStopReason: "tool_calls",
+            rawStopReason: rawStopReason,
             durationMs: 0,
             thinkingLevel: "medium"
         }
@@ -382,128 +443,6 @@ export class MockPiProcess {
         this.turnToolResults.push(toolResultMessage);
     }
 
-    thinkWithMessage(thinkText, messageText) {
-        const responseId = `chatcmpl-${generateRandomString(32)}`;
-
-        // message start
-        this.writeObj({
-            type: "message_start",
-            message: {
-                role: "assistant",
-                content: [],
-                api: apiName,
-                provider: providerName,
-                model: modelName,
-                usage: {},
-                stopReason: "pending",
-                timestamp: Date.now()
-            }   
-        });
-
-        // thinking start
-        this.writeObj({
-            type: "message_update",
-            usage: {},
-            assistantMessageEvent: {
-                type: "thinking_start",
-                contentIndex: 0
-            }
-        });
-
-        // thinking delta
-        const thinkWords = thinkText.split(" ");
-        for (const word of thinkWords) {
-            this.writeObj({
-                type: "message_update",
-                usage: {},
-                assistantMessageEvent: {
-                    type: "thinking_delta",
-                    contentIndex: 0,
-                    delta: word
-                }
-            });
-        }
-
-        // text start
-        this.writeObj({
-            type: "message_update",
-            usage: {},
-            assistantMessageEvent: {
-                type: "text_start",
-                contentIndex: 1
-            }
-        });
-
-        // text delta
-        const textWords = messageText.split(" ");
-        for (const word of textWords) {
-            this.writeObj({
-                type: "message_update",
-                usage: {},
-                assistantMessageEvent: {
-                    type: "text_delta",
-                    contentIndex: 1,
-                    delta: word
-                }
-            });
-        }
-
-        // thinking end
-        this.writeObj({
-            type: "message_update",
-            usage: {},
-            assistantMessageEvent: {
-                type: "thinking_end",
-                contentIndex: 0,
-                content: thinkText
-            }
-        });
-
-        // text end
-        this.writeObj({
-            type: "message_update",
-            usage: {},
-            assistantMessageEvent: {
-                type: "text_end",
-                contentIndex: 1,
-                content: messageText
-            }
-        });
-
-        // message end
-        const message = {
-            role: "assistant",
-            content: [
-                {
-                    type: "thinking",
-                    thinking: thinkText,
-                    thinkingSignature: "reasoning_content"
-                },
-                {
-                    type: "text",
-                    text: messageText
-                }
-            ],
-            api: apiName,
-            provider: providerName,
-            model: modelName,
-            usage: {},
-            stopReason: "stop",
-            timestamp: Date.now(),
-            responseId: responseId,
-            rawStopReason: "stop",
-            durationMs: 0,
-            thinkingLevel: "medium"
-        }
-        this.turnMessage = message;
-        this.writeObj({
-            type: "message_end",
-            message: message
-        });
-        this.agentMessages.push(message);
-        this.sessionMessages.push(message);
-    }
-
     endTurn() {
         this.writeObj({
             type: "turn_end",
@@ -561,10 +500,10 @@ export class MockPiProcess {
             for (const turnStep of step.turn) {
                 if (Object.hasOwn(turnStep, "tool")) {
                     const tool = turnStep.tool;
-                    const toolCallId = this.thinkWithToolCall(turnStep.think, tool.name, tool.args);
+                    const toolCallId = this.think({ thinkText: turnStep.think, tool: { name: tool.name, args: tool.args }});
                     this.toolExecute(toolCallId, tool.name, tool.args, tool.result);
                 } else {
-                    this.thinkWithMessage(turnStep.think, turnStep.text);
+                    this.think({ thinkText: turnStep.think, messageText: turnStep.text });
                 }
                 this.endTurn();
             }
