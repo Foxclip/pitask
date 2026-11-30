@@ -75,6 +75,9 @@ class TestRunner {
 
     waitForSequence(records) {
         return new Promise((resolve, reject) => {
+            if (!records || records.length === 0) {
+                resolve();
+            }
             if (this.rpcProcess.exitCode !== null || this.rpcProcess.signalCode !== null) {
                 reject(new Error("Process already exited"));
             }
@@ -134,7 +137,7 @@ class TestRunner {
             const waitPromise = this.waitForSequence(step.events);
             const rpcResult = await this.rpcCall(step.rpc, rpcCallTimeoutMs);
             assert(
-                isSubset(rpcResult, step.expect),
+                isSubset(step.expect, rpcResult),
                 `Unexpected RPC call result:\nCall: ${JSON.stringify(step.rpc)}\nResult: ${JSON.stringify(rpcResult)}`
             );
             await waitPromise;
