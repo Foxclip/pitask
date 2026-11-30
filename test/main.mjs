@@ -132,7 +132,7 @@ class TestRunner {
         const testSteps = scenario.steps.filter((step) => step.from === "test");
         for (const step of testSteps) {
             const waitPromise = this.waitForSequence(step.events);
-            const rpcResult = await rpcCall(step.rpc, rpcCallTimeoutMs);
+            const rpcResult = await this.rpcCall(step.rpc, rpcCallTimeoutMs);
             assert(
                 isSubset(rpcResult, step.expect),
                 `Unexpected RPC call result:\nCall: ${JSON.stringify(step.rpc)}\nResult: ${JSON.stringify(rpcResult)}`
