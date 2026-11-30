@@ -55,6 +55,9 @@ export class MockPiProcess {
     onDataArrive(chunk) {
         const records = this.chunkProcessor.getRecords(chunk);
         for (const record of records) {
+            if (record.type === "get_state") {
+                this.sendState(record.id);
+            }
             if (this.scenarioMode) {
                 this.eventEmitter.emit("record", record);
             } else {
@@ -64,9 +67,7 @@ export class MockPiProcess {
     }
 
     handle(record) {
-        if (record.type === "get_state") {
-            this.sendState(record.id);
-        } else if (record.type === "prompt") {
+        if (record.type === "prompt") {
             this.promptResponse(record.id, record.message);
             this.thinkWithMessage(defaultThinkText, defaultText);
             this.endTurn();
@@ -165,7 +166,7 @@ export class MockPiProcess {
         this.sessionMessages.push(userMessage);
     }
 
-    thinkWithToolCall(thinkText, toolName, toolArgs, toolText) {
+    thinkWithToolCall(thinkText, toolName, toolArgs, toolText = JSON.stringify(toolArgs)) {
         const toolCallId = generateRandomString(32);
         const responseId = `chatcmpl-${generateRandomString(32)}`;
 
