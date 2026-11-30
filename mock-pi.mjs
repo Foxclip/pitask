@@ -14,6 +14,10 @@ const contextWindow = 262144;
 const defaultThinkText = "I need to say hi";
 const defaultText = "Hi!";
 
+function splitWordsPreservingSpaces(text) {
+    return text.match(/\s*\S+|\s+/g) ?? [];
+}
+
 const rpcTimeoutMs = 1000;
 
 export class MockPiProcess {
@@ -206,7 +210,7 @@ export class MockPiProcess {
                 }
             });
             // thinking delta
-            const words = thinkText.split(" ");
+            const words = splitWordsPreservingSpaces(thinkText);
             for (const word of words) {
                 this.writeObj({
                     type: "message_update",
@@ -237,7 +241,7 @@ export class MockPiProcess {
                 }
             });
             // text delta
-            const textWords = messageText.split(" ");
+            const textWords = splitWordsPreservingSpaces(messageText);
             for (const word of textWords) {
                 this.writeObj({
                     type: "message_update",
@@ -270,7 +274,7 @@ export class MockPiProcess {
                 }
             });
             // toolcall delta
-            const toolWords = tool.text.split(" ");
+            const toolWords = splitWordsPreservingSpaces(tool.text);
             for (const word of toolWords) {
                 this.writeObj({
                     type: "message_update",
