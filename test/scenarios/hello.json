@@ -9,7 +9,7 @@
                 { "type": "agent_start" },
                 { "type": "turn_start" },
                 { "type": "message_end", "message": { "role": "user", "content": [{ "type": "text", "text": "Hello" }] } },
-                { "type": "message_end", "message": { "role": "assistant", "stopReason": "stop" } },
+                { "type": "message_end", "message": { "role": "assistant", "content": [{ "type": "thinking", "thinking": "I need to say hi" }, { "type": "text", "text": "Hi!" }], "stopReason": "stop" } },
                 { "type": "turn_end" },
                 { "type": "agent_end" },
                 { "type": "agent_settled", "aborted": false }
