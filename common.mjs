@@ -11,10 +11,20 @@ export function generateRandomString(length = 10) {
 }
 
 export function isSubset(obj1, obj2) {
-    return Object.keys(obj1).every(key =>
-        Object.prototype.hasOwnProperty.call(obj2, key)
-        && Object.is(obj1[key], obj2[key])
-    );
+    return Object.keys(obj1).every(key => {
+        if (!Object.prototype.hasOwnProperty.call(obj2, key)) {
+            return false;
+        }
+        let valueEq;
+        const a = obj1[key];
+        const b = obj2[key];
+        if (a != null && b != null && typeof a === "object" && typeof b === "object") {
+            valueEq = isSubset(a, b);
+        } else {
+            valueEq = a === b;
+        }
+        return valueEq;
+    });
 }
 
 export function withTimeout(promise, ms, label) {

@@ -73,8 +73,17 @@ export class MockPiProcess {
             this.endAgent();
             this.settle();
         } else if (record.type === "testScenario") {
+            this.testScenarioResponse();
             this.runScenario(record.scenario);
         }
+    }
+
+    testScenarioResponse() {
+        this.writeObj({
+            type: "response",
+            command: "testScenario",
+            success: true
+        });
     }
 
     sendState(id) {

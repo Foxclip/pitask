@@ -5,7 +5,6 @@ import { ChunkProcessor } from "../chunk_processor.mjs";
 import { rpcCall, withTimeout, isSubset } from "../common.mjs";
 import { readFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
-import {time} from "node:console";
 
 const rpcCallTimeoutMs = 1000;
 
@@ -27,7 +26,7 @@ class TestRunner {
         this.test.after(() => this.rpcProcess.kill());
         assert.strictEqual(this.rpcProcess.exitCode, null);
         assert.strictEqual(this.rpcProcess.signalCode, null);
-        this.rpcProcess.on("data", (chunk) => this.onDataArrive(chunk));
+        this.rpcProcess.stdout.on("data", (chunk) => this.onDataArrive(chunk));
         this.rpcProcess.on("error", (e) => assert.fail(`RPC process error: ${e.message}`));
         return this.rpcProcess;
     }
@@ -47,15 +46,27 @@ class TestRunner {
         }
     }
 
-    waitForRecord(expectedRecord) {
+    waitForRecord(expectedRecord, checkFunc) {
         return new Promise((resolve, reject) => {
             if (this.rpcProcess.exitCode !== null || this.rpcProcess.signalCode !== null) {
                 reject(new Error("Process already exited"));
             }
             const onRecord = (record) => {
                 if (isSubset(expectedRecord, record)) {
-                    this.eventEmitter.off("record", onRecord);
-                    resolve(record);
+                    if (checkFunc) {
+                        checkFunc(record,
+                            (...args) => {
+                                this.eventEmitter.off("record", onRecord);
+                                resolve(...args);
+                            },
+                            (...args) => {
+                                this.eventEmitter.off("record", onRecord);
+                                reject(...args);
+                            });
+                    } else {
+                        this.eventEmitter.off("record", onRecord);
+                        resolve(record);
+                    }
                 }
             };
             this.eventEmitter.on("record", onRecord);
@@ -83,8 +94,9 @@ class TestRunner {
                     resetTimeout();
                     recordQueue.shift();
                     if (recordQueue.length === 0) {
-                        resolve();
+                        clearTimeout(timeout);
                         this.eventEmitter.off("record", onRecord);
+                        resolve();
                     }
                 }
             };
@@ -93,12 +105,11 @@ class TestRunner {
     }
 
     async waitForMessage(message) {
-        while (true) {
-            const record = await this.waitForRecord({ type: "message_end" });
+        return this.waitForRecord({ type: "message_end" }, (record, resolve, reject) => {
             if (this.getMessageText(record.message) === message) {
-                return record.message;
+                resolve(record.message);
             }
-        }
+        });
     }
 
     getMessageText(message) {
@@ -124,7 +135,10 @@ class TestRunner {
         for (const step of testSteps) {
             const waitPromise = this.waitForSequence(step.events);
             const rpcResult = await rpcCall(step.rpc, rpcCallTimeoutMs);
-            assert(isSubset(rpcResult, step.expect));
+            assert(
+                isSubset(rpcResult, step.expect),
+                `Unexpected RPC call result:\nCall: ${JSON.stringify(step.rpc)}\nResult: ${JSON.stringify(rpcResult)}`
+            );
             await waitPromise;
         }
         
@@ -134,7 +148,7 @@ class TestRunner {
 
 test("rpc session path test", async (t) => {
     const testRunner = new TestRunner(t);
-    const rpcProcess = testRunner.spawnRpcProcess();
+    testRunner.spawnRpcProcess();
     const sessionPath = (await rpcCall(testRunner.rpcProcess, {
         type: "get_state"
     }, rpcCallTimeoutMs)).sessionFile;
@@ -143,7 +157,7 @@ test("rpc session path test", async (t) => {
 
 test("rpc prompt test", async (t) => {
     const testRunner = new TestRunner(t);
-    const rpcProcess = testRunner.spawnRpcProcess();
+    testRunner.spawnRpcProcess();
     const messagePromise = testRunner.waitForMessage("Hi!");
     await testRunner.sendPrompt("Hello");
     const message = await withTimeout(messagePromise, rpcCallTimeoutMs, "waitForMessage");
@@ -153,6 +167,6 @@ test("rpc prompt test", async (t) => {
 test("rpc scenario test", async (t) => {
     const scenario = JSON.parse(readFileSync("test/scenarios/hello.json", "utf8"));
     const testRunner = new TestRunner(t);
-    const rpcProcess = testRunner.spawnRpcProcess();
-    testRunner.runScenario(scenario);
+    testRunner.spawnRpcProcess();
+    await testRunner.runScenario(scenario);
 });
