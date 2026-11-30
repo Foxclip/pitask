@@ -129,9 +129,7 @@ class TestRunner {
             type: "testScenario",
             scenario: scenario
         }, rpcCallTimeoutMs);
-        const testSteps = scenario.steps.filter((step) => {
-            step.from === "test";
-        });
+        const testSteps = scenario.steps.filter((step) => step.from === "test");
         for (const step of testSteps) {
             const waitPromise = this.waitForSequence(step.events);
             const rpcResult = await rpcCall(step.rpc, rpcCallTimeoutMs);

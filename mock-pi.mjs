@@ -553,9 +553,7 @@ export class MockPiProcess {
 
     async runScenario(scenario) {
         this.scenarioMode = true;
-        const mockSteps = scenario.steps.filter((step) => {
-            step.from === "mock";
-        });
+        const mockSteps = scenario.steps.filter((step) => step.from === "mock");
         for (const step of mockSteps) {
             const record = await withTimeout(this.waitForMessage(step.on.message), rpcTimeoutMs);
             this.promptResponse(record.id, record.message);
