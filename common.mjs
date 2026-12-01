@@ -31,15 +31,15 @@ function _isSubset(a, b, parentChain = "", throwOnMismatch) {
     }
     if (b != null && typeof a === "object" && typeof b === "object") {
         return Object.keys(a).every(key => {
-            parentChain = `${parentChain}/${key}`;
+            const parentChainCopy = `${parentChain}/${key}`;
             if (!Object.prototype.hasOwnProperty.call(b, key)) {
                 if (throwOnMismatch) {
-                    throw new Error(`Missing key ${key} at ${parentChain}`);
+                    throw new Error(`Missing key ${key} at ${parentChainCopy}`);
                 } else {
                     return false;
                 }
             }
-            return _isSubset(a[key], b[key], parentChain, throwOnMismatch);
+            return _isSubset(a[key], b[key], parentChainCopy, throwOnMismatch);
         });
     } else {
         if (Object.is(a, b)) {

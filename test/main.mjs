@@ -148,10 +148,7 @@ class TestRunner {
             // the mismatch may reject before the await below; surface it there instead of as unhandledRejection
             waitPromise.catch(() => {});
             const rpcResult = await this.rpcCall(step.rpc, rpcCallTimeoutMs);
-            assert(
-                isSubset(step.expect, rpcResult),
-                `Unexpected RPC call result:\nCall: ${JSON.stringify(step.rpc)}\nResult: ${JSON.stringify(rpcResult)}`
-            );
+            assert(isSubset(step.expect, rpcResult, true));
             await waitPromise;
         }
         
