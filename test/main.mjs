@@ -54,7 +54,7 @@ class TestRunner {
             const onRecord = (record) => {
                 const wait = expectedRecord.wait;
                 const compare = expectedRecord.compare;
-                if (isSubsetOfValues(wait, record, false) && isSubsetOfValues(compare, record, true)) {
+                if (isSubsetOfValues(wait, record) && isSubsetOfValues(compare, record)) {
                     this.eventEmitter.off("record", onRecord);
                     resolve(record);
                 }
@@ -84,7 +84,7 @@ class TestRunner {
             const onRecord = (record) => {
                 const wait = recordQueue[0].wait;
                 const compare = recordQueue[0].compare;
-                if (isSubsetOfValues(wait, record, false) && isSubsetOfValues(compare, record, true)) {
+                if (isSubsetOfValues(wait, record) && isSubsetOfValues(compare, record)) {
                     resetTimeout();
                     recordQueue.shift();
                     if (recordQueue.length === 0) {
@@ -98,26 +98,23 @@ class TestRunner {
         });
     }
 
-    async waitForMessage(message) {
+    async waitForSpecificMessage(message) {
         return this.waitForRecord(
             {
                 wait: { type: "message_end" },
                 compare: {
                     message: {
                         role: "assistant",
-                        content: [{ type: "text", text: message }]
+                        content: [
+                            {
+                                type: "text",
+                                text: message
+                            }
+                        ]
                     }
                 }
             }
         );
-    }
-
-    getMessageText(message) {
-        if (typeof message.content === "string") {
-            return message.content;
-        }
-        const text = message.content.find((c) => c.type === "text");
-        return text?.text;
     }
 
     async rpcCall(args, timeoutMs) {
@@ -156,10 +153,9 @@ test("rpc session path test", async (t) => {
 test("rpc prompt test", async (t) => {
     const testRunner = new TestRunner(t);
     testRunner.spawnRpcProcess();
-    const messagePromise = testRunner.waitForMessage("Hi!");
+    const messagePromise = testRunner.waitForSpecificMessage("Hi!");
     await testRunner.sendPrompt("Hello");
-    const message = await withTimeout(messagePromise, rpcCallTimeoutMs, "waitForMessage");
-    assert.strictEqual(testRunner.getMessageText(message), "Hi!");
+    await withTimeout(messagePromise, rpcCallTimeoutMs, "waitForMessage");
 });
 
 test("rpc scenario test", async (t) => {

@@ -15,18 +15,18 @@
             "rpc": { "type": "prompt", "message": "Hello tool" },
             "expect": { "disposition": "started" },
             "events": [
-                { "type": "agent_start" },
-                { "type": "turn_start" },
-                { "type": "message_end", "message": { "role": "user" } },
-                { "type": "message_end", "message": { "role": "assistant", "stopReason": "toolUse" } },
-                { "type": "tool_execution_start", "toolName": "bash", "args": { "command": "ls" } },
-                { "type": "tool_execution_update", "toolName": "bash" },
-                { "type": "tool_execution_end", "toolName": "bash", "isError": false },
-                { "type": "message_end", "message": { "role": "toolResult", "toolName": "bash" } },
-                { "type": "message_end", "message": { "role": "assistant", "stopReason": "stop" } },
-                { "type": "turn_end" },
-                { "type": "agent_end" },
-                { "type": "agent_settled", "aborted": false }
+                { "wait": { "type": "agent_start" } },
+                { "wait": { "type": "turn_start" } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "user" } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "stopReason": "toolUse" } } },
+                { "wait": { "type": "tool_execution_start" }, "compare": { "toolName": "bash", "args": { "command": "ls" } } },
+                { "wait": { "type": "tool_execution_update" }, "compare": { "toolName": "bash" } },
+                { "wait": { "type": "tool_execution_end" }, "compare": { "toolName": "bash", "isError": false } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "toolResult", "toolName": "bash" } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "stopReason": "stop" } } },
+                { "wait": { "type": "turn_end" } },
+                { "wait": { "type": "agent_end" } },
+                { "wait": { "type": "agent_settled" }, "compare": { "aborted": false } }
             ]
         },
         {
