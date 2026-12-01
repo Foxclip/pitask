@@ -14,6 +14,9 @@ export function isSubsetOfValues(a, b, parentChain = "", throwOnMismatch = false
     if (a == null) {
         return true;
     }
+    if (Array.isArray(a) && Array.isArray(b)) {
+        return a.every(itemA => b.some(itemB => isSubsetOfValues(itemA, itemB)));
+    }
     if (b != null && typeof a === "object" && typeof b === "object") {
         return Object.keys(a).every(key => {
             parentChain = `${parentChain}/${key}`;
