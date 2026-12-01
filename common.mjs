@@ -19,7 +19,15 @@ function _isSubset(a, b, parentChain = "", throwOnMismatch) {
         return true;
     }
     if (Array.isArray(a) && Array.isArray(b)) {
-        return a.every(itemA => b.some(itemB => _isSubset(itemA, itemB)));
+        return a.every(itemA => {
+            // candidate scan must be non-throwing, otherwise the first non-matching
+            // element would abort the scan before later elements are tried
+            const matched = b.some(itemB => _isSubset(itemA, itemB, parentChain, false));
+            if (!matched && throwOnMismatch) {
+                throw new Error(`Mismatch at ${parentChain}: no array element matches ${JSON.stringify(itemA)}`);
+            }
+            return matched;
+        });
     }
     if (b != null && typeof a === "object" && typeof b === "object") {
         return Object.keys(a).every(key => {
@@ -31,7 +39,7 @@ function _isSubset(a, b, parentChain = "", throwOnMismatch) {
                     return false;
                 }
             }
-            return _isSubset(a[key], b[key], parentChain);
+            return _isSubset(a[key], b[key], parentChain, throwOnMismatch);
         });
     } else {
         if (Object.is(a, b)) {

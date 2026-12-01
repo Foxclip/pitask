@@ -17,6 +17,7 @@
             "events": [
                 { "wait": { "type": "agent_start" } },
                 { "wait": { "type": "turn_start" } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "system" } } },
                 { "wait": { "type": "message_end" }, "compare": { "message": { "role": "user" } } },
                 { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "stopReason": "toolUse" } } },
                 { "wait": { "type": "tool_execution_start" }, "compare": { "toolName": "bash", "args": { "command": "ls" } } },

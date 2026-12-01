@@ -54,7 +54,15 @@ class TestRunner {
             const onRecord = (record) => {
                 const wait = expectedRecord.wait;
                 const compare = expectedRecord.compare;
-                if (isSubset(wait, record) && isSubset(compare, record, true)) {
+                let matched;
+                try {
+                    matched = isSubset(wait, record) && isSubset(compare, record, true);
+                } catch (err) {
+                    this.eventEmitter.off("record", onRecord);
+                    reject(err);
+                    return;
+                }
+                if (matched) {
                     this.eventEmitter.off("record", onRecord);
                     resolve(record);
                 }
@@ -72,19 +80,28 @@ class TestRunner {
                 reject(new Error("Process already exited"));
             }
             const recordQueue = [...records];
-            const timeoutFunc = () => {
-                assert.fail(`waitForSequence timed out waiting for ${JSON.stringify(recordQueue[0].wait)}`);
-            };
             let timeout;
             const resetTimeout = () => {
                 clearTimeout(timeout);
-                timeout = setTimeout(timeoutFunc, rpcCallTimeoutMs);
+                timeout = setTimeout(() => {
+                    this.eventEmitter.off("record", onRecord);
+                    reject(new Error(`waitForSequence timed out waiting for ${JSON.stringify(recordQueue[0].wait)}`));
+                }, rpcCallTimeoutMs);
             };
             resetTimeout();
             const onRecord = (record) => {
                 const wait = recordQueue[0].wait;
                 const compare = recordQueue[0].compare;
-                if (isSubset(wait, record) && isSubset(compare, record, true)) {
+                let matched;
+                try {
+                    matched = isSubset(wait, record) && isSubset(compare, record, true);
+                } catch (err) {
+                    clearTimeout(timeout);
+                    this.eventEmitter.off("record", onRecord);
+                    reject(err);
+                    return;
+                }
+                if (matched) {
                     resetTimeout();
                     recordQueue.shift();
                     if (recordQueue.length === 0) {
@@ -101,10 +118,9 @@ class TestRunner {
     async waitForSpecificMessage(message) {
         return this.waitForRecord(
             {
-                wait: { type: "message_end" },
+                wait: { type: "message_end", message: { role: "assistant" } },
                 compare: {
                     message: {
-                        role: "assistant",
                         content: [
                             {
                                 type: "text",
@@ -129,6 +145,8 @@ class TestRunner {
         const testSteps = scenario.steps.filter((step) => step.from === "test");
         for (const step of testSteps) {
             const waitPromise = this.waitForSequence(step.events);
+            // the mismatch may reject before the await below; surface it there instead of as unhandledRejection
+            waitPromise.catch(() => {});
             const rpcResult = await this.rpcCall(step.rpc, rpcCallTimeoutMs);
             assert(
                 isSubset(step.expect, rpcResult),
