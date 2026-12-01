@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert";
 import { spawn } from "node:child_process";
 import { ChunkProcessor } from "../chunk_processor.mjs";
-import { rpcCall, withTimeout, isSubset } from "../common.mjs";
+import { rpcCall, withTimeout, subsetCompare, isSubsetOfKeys, isSubsetOfValues } from "../common.mjs";
 import { readFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 
@@ -46,27 +46,17 @@ class TestRunner {
         }
     }
 
-    waitForRecord(expectedRecord, checkFunc) {
+    waitForRecord(expectedRecord) {
         return new Promise((resolve, reject) => {
             if (this.rpcProcess.exitCode !== null || this.rpcProcess.signalCode !== null) {
                 reject(new Error("Process already exited"));
             }
             const onRecord = (record) => {
-                if (isSubset(expectedRecord, record)) {
-                    if (checkFunc) {
-                        checkFunc(record,
-                            (...args) => {
-                                this.eventEmitter.off("record", onRecord);
-                                resolve(...args);
-                            },
-                            (...args) => {
-                                this.eventEmitter.off("record", onRecord);
-                                reject(...args);
-                            });
-                    } else {
-                        this.eventEmitter.off("record", onRecord);
-                        resolve(record);
-                    }
+                const wait = expectedRecord.wait;
+                const compare = expectedRecord.compare;
+                if (isSubsetOfValues(wait, record, false) && isSubsetOfValues(compare, record, true)) {
+                    this.eventEmitter.off("record", onRecord);
+                    resolve(record);
                 }
             };
             this.eventEmitter.on("record", onRecord);
@@ -83,7 +73,7 @@ class TestRunner {
             }
             const recordQueue = [...records];
             const timeoutFunc = () => {
-                assert.fail(`waitForSequence timed out waiting for ${recordQueue[0]}`)
+                assert.fail(`waitForSequence timed out waiting for ${JSON.stringify(recordQueue[0])}`);
             };
             let timeout;
             const resetTimeout = () => {
@@ -92,8 +82,9 @@ class TestRunner {
             };
             resetTimeout();
             const onRecord = (record) => {
-                const expectedRecord = recordQueue[0];
-                if (isSubset(expectedRecord, record)) {
+                const wait = recordQueue[0].wait;
+                const compare = recordQueue[0].compare;
+                if (isSubsetOfValues(wait, record, false) && isSubsetOfValues(compare, record, true)) {
                     resetTimeout();
                     recordQueue.shift();
                     if (recordQueue.length === 0) {
@@ -108,11 +99,17 @@ class TestRunner {
     }
 
     async waitForMessage(message) {
-        return this.waitForRecord({ type: "message_end" }, (record, resolve, reject) => {
-            if (this.getMessageText(record.message) === message) {
-                resolve(record.message);
+        return this.waitForRecord(
+            {
+                wait: { type: "message_end" },
+                compare: {
+                    message: {
+                        role: "assistant",
+                        content: [{ type: "text", text: message }]
+                    }
+                }
             }
-        });
+        );
     }
 
     getMessageText(message) {
@@ -137,7 +134,7 @@ class TestRunner {
             const waitPromise = this.waitForSequence(step.events);
             const rpcResult = await this.rpcCall(step.rpc, rpcCallTimeoutMs);
             assert(
-                isSubset(step.expect, rpcResult),
+                subsetCompare(step.expect, rpcResult),
                 `Unexpected RPC call result:\nCall: ${JSON.stringify(step.rpc)}\nResult: ${JSON.stringify(rpcResult)}`
             );
             await waitPromise;
