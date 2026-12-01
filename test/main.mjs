@@ -73,7 +73,7 @@ class TestRunner {
             }
             const recordQueue = [...records];
             const timeoutFunc = () => {
-                assert.fail(`waitForSequence timed out waiting for ${JSON.stringify(recordQueue[0])}`);
+                assert.fail(`waitForSequence timed out waiting for ${JSON.stringify(recordQueue[0].wait)}`);
             };
             let timeout;
             const resetTimeout = () => {
