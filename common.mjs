@@ -10,61 +10,33 @@ export function generateRandomString(length = 10) {
     return result;
 }
 
-export function subsetCompare(obj1, obj2) {
-    return isSubsetOfKeys(obj1, obj2) && isSubsetOfValues(obj1, obj2);
-}
-
-export function isSubsetOfKeys(obj1, obj2) {
-    return Object.keys(obj1).every(key => {
-        if (!Object.prototype.hasOwnProperty.call(obj2, key)) {
-            return false;
-        }
-        const a = obj1[key];
-        const b = obj2[key];
-        if (a != null && b != null && typeof a === "object" && typeof b === "object") {
-            return isSubsetOfKeys(a, b);
-        }
-        return true;
-    });
-}
-
-export function isSubsetOfValues(obj1, obj2, parentChain = "") {
-    if (obj1 == null) {
+export function isSubsetOfValues(a, b, parentChain = "", throwOnMismatch = false) {
+    if (a == null) {
         return true;
     }
-    if (Array.isArray(obj1) && Array.isArray(obj2)) {
-        return obj1.every(item1 => obj2.some(item2 => isSubsetOfValues(item1, item2)));
+    if (b != null && typeof a === "object" && typeof b === "object") {
+        return Object.keys(a).every(key => {
+            parentChain = `${parentChain}/${key}`;
+            if (!Object.prototype.hasOwnProperty.call(b, key)) {
+                if (throwOnMismatch) {
+                    throw new Error(`Missing key ${key} at ${parentChain}`);
+                } else {
+                    return false;
+                }
+            }
+            return isSubsetOfValues(a[key], b[key], parentChain);
+        });
+    } else {
+        if (Object.is(a, b)) {
+            return true;
+        } else {
+            if (throwOnMismatch) {
+                throw new Error(`Mismatch at ${parentChain}: ${a}/${b}`);
+            } else {
+                return false;
+            }
+        }
     }
-    return Object.keys(obj1).every(key => {
-        parentChain = (parentChain === "" ? key : `${parentChain}/${key}`);
-        if (!Object.prototype.hasOwnProperty.call(obj2, key)) {
-            throw new Error(`Key ${key} not found in ${obj2}`);
-        }
-        const a = obj1[key];
-        const b = obj2[key];
-        if (a != null && b != null && typeof a === "object" && typeof b === "object") {
-            return isSubsetOfValues(a, b, parentChain);
-        } else {
-            return Object.is(a, b);
-        }
-    });
-}
-
-export function isSubset(obj1, obj2) {
-    return Object.keys(obj1).every(key => {
-        if (!Object.prototype.hasOwnProperty.call(obj2, key)) {
-            return false;
-        }
-        let valueEq;
-        const a = obj1[key];
-        const b = obj2[key];
-        if (a != null && b != null && typeof a === "object" && typeof b === "object") {
-            valueEq = isSubset(a, b);
-        } else {
-            valueEq = a === b;
-        }
-        return valueEq;
-    });
 }
 
 export function withTimeout(promise, ms, label) {
