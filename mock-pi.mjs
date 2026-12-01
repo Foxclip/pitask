@@ -1,6 +1,6 @@
 import EventEmitter from "node:events";
 import { ChunkProcessor } from "./chunk_processor.mjs";
-import { generateRandomString, withTimeout, isSubsetOfValues } from "./common.mjs";
+import { generateRandomString, withTimeout, isSubset } from "./common.mjs";
 import { pathToFileURL } from "node:url";
 
 const apiName = "openai-completions";
@@ -482,7 +482,7 @@ export class MockPiProcess {
     waitForRecord(expectedRecord) {
         return new Promise((resolve, reject) => {
             const onRecord = (record) => {
-                if (isSubsetOfValues(expectedRecord, record)) {
+                if (isSubset(expectedRecord, record)) {
                     this.eventEmitter.off("record", onRecord);
                     resolve(record);
                 }

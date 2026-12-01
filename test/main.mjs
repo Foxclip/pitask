@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert";
 import { spawn } from "node:child_process";
 import { ChunkProcessor } from "../chunk_processor.mjs";
-import { rpcCall, withTimeout, isSubsetOfValues } from "../common.mjs";
+import { rpcCall, withTimeout, isSubset } from "../common.mjs";
 import { readFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 
@@ -54,7 +54,7 @@ class TestRunner {
             const onRecord = (record) => {
                 const wait = expectedRecord.wait;
                 const compare = expectedRecord.compare;
-                if (isSubsetOfValues(wait, record) && isSubsetOfValues(compare, record, true)) {
+                if (isSubset(wait, record) && isSubset(compare, record, true)) {
                     this.eventEmitter.off("record", onRecord);
                     resolve(record);
                 }
@@ -84,7 +84,7 @@ class TestRunner {
             const onRecord = (record) => {
                 const wait = recordQueue[0].wait;
                 const compare = recordQueue[0].compare;
-                if (isSubsetOfValues(wait, record) && isSubsetOfValues(compare, record, true)) {
+                if (isSubset(wait, record) && isSubset(compare, record, true)) {
                     resetTimeout();
                     recordQueue.shift();
                     if (recordQueue.length === 0) {
@@ -131,7 +131,7 @@ class TestRunner {
             const waitPromise = this.waitForSequence(step.events);
             const rpcResult = await this.rpcCall(step.rpc, rpcCallTimeoutMs);
             assert(
-                isSubsetOfValues(step.expect, rpcResult),
+                isSubset(step.expect, rpcResult),
                 `Unexpected RPC call result:\nCall: ${JSON.stringify(step.rpc)}\nResult: ${JSON.stringify(rpcResult)}`
             );
             await waitPromise;

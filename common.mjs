@@ -10,12 +10,12 @@ export function generateRandomString(length = 10) {
     return result;
 }
 
-export function isSubsetOfValues(a, b, parentChain = "", throwOnMismatch = false) {
+export function isSubset(a, b, parentChain = "", throwOnMismatch = false) {
     if (a == null) {
         return true;
     }
     if (Array.isArray(a) && Array.isArray(b)) {
-        return a.every(itemA => b.some(itemB => isSubsetOfValues(itemA, itemB)));
+        return a.every(itemA => b.some(itemB => isSubset(itemA, itemB)));
     }
     if (b != null && typeof a === "object" && typeof b === "object") {
         return Object.keys(a).every(key => {
@@ -27,7 +27,7 @@ export function isSubsetOfValues(a, b, parentChain = "", throwOnMismatch = false
                     return false;
                 }
             }
-            return isSubsetOfValues(a[key], b[key], parentChain);
+            return isSubset(a[key], b[key], parentChain);
         });
     } else {
         if (Object.is(a, b)) {
