@@ -42,8 +42,8 @@
             "from": "mock",
             "on": { "type": "prompt", "message": "Hello tool" },
             "turn": [
-                { "think": "I should list the directory", "tool": { "name": "bash", "args": { "command": "ls" }, "result": "line1\nline2" } },
-                { "think": "Let me get a detailed listing", "text": "Here are the contents. Let me also check the details.", "tool": { "name": "bash", "args": { "command": "ls -la" }, "result": "dir1\ndir2\nfile.txt" } },
+                { "think": "I should list the directory", "tools": [ { "name": "bash", "args": { "command": "ls" }, "result": "line1\nline2" } ] },
+                { "think": "Let me get a detailed listing", "text": "Here are the contents. Let me also check the details.", "tools": [ { "name": "bash", "args": { "command": "ls -la" }, "result": "dir1\ndir2\nfile.txt" } ] },
                 { "think": "The command finished", "text": "Here is the result." }
             ]
         }

@@ -187,3 +187,10 @@ test("rpc scenario tool test", async (t) => {
     await testRunner.runScenario(scenario);
 });
 
+test("rpc scenario multi-tool test", async (t) => {
+    const scenario = JSON.parse(readFileSync("test/scenarios/hello-multi-tool.json", "utf8"));
+    const testRunner = new TestRunner(t);
+    testRunner.spawnRpcProcess();
+    await testRunner.runScenario(scenario);
+});
+

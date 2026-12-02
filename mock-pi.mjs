@@ -168,20 +168,12 @@ export class MockPiProcess {
         this.sessionMessages.push(userMessage);
     }
 
-    think({ thinkText, tool, messageText }) {
-        if (tool) {
-            if (!tool.text) {
-                tool.text = JSON.stringify(tool.args);
-            }
-        }
-
+    think({ thinkText, tools = [], messageText }) {
         let content = [];
-        let toolCall;
-        let toolCallId;
+        const toolCalls = [];
         const responseId = `chatcmpl-${generateRandomString(32)}`;
         let thinkContentIndex;
         let messageContentIndex;
-        let toolCallContentIndex;
 
         // message start
         this.writeObj({
@@ -259,29 +251,38 @@ export class MockPiProcess {
             });
         }
 
-        if (tool) {
-            toolCallContentIndex = content.length;
-            toolCallId = generateRandomString(32);
+        // entries are pushed in the end loop (same order), so the final index of
+        // the i-th tool call is content.length + i
+        for (let i = 0; i < tools.length; i++) {
+            const tool = tools[i];
+            const toolCall = {
+                id: generateRandomString(32),
+                name: tool.name,
+                args: tool.args,
+                contentIndex: content.length + i
+            };
+            toolCalls.push(toolCall);
+            const toolText = tool.text ?? JSON.stringify(tool.args);
             // toolcall start
             this.writeObj({
                 type: "message_update",
                 usage: {},
                 assistantMessageEvent: {
                     type: "toolcall_start",
-                    contentIndex: toolCallContentIndex,
-                    id: toolCallId,
-                    toolName: tool.name
+                    contentIndex: toolCall.contentIndex,
+                    id: toolCall.id,
+                    toolName: toolCall.name
                 }
             });
             // toolcall delta
-            const toolWords = splitWordsPreservingSpaces(tool.text);
+            const toolWords = splitWordsPreservingSpaces(toolText);
             for (const word of toolWords) {
                 this.writeObj({
                     type: "message_update",
                     usage: {},
                     assistantMessageEvent: {
                         type: "toolcall_delta",
-                        contentIndex: toolCallContentIndex,
+                        contentIndex: toolCall.contentIndex,
                         delta: word
                     }
                 });
@@ -314,29 +315,33 @@ export class MockPiProcess {
             });
         }
 
-        // toolcall end
-        if (tool) {
-            toolCall = {
-                type: "toolCall",
-                id: toolCallId,
-                name: tool.name,
-                arguments: tool.args
-            };
+        // toolcall ends: one per tool call
+        for (const toolCall of toolCalls) {
             this.writeObj({
                 type: "message_update",
                 usage: {},
                 assistantMessageEvent: {
                     type: "toolcall_end",
-                    contentIndex: toolCallContentIndex,
-                    toolCall: toolCall
+                    contentIndex: toolCall.contentIndex,
+                    toolCall: {
+                        type: "toolCall",
+                        id: toolCall.id,
+                        name: toolCall.name,
+                        arguments: toolCall.args
+                    }
                 }
             });
-            content.push(toolCall);
+            content.push({
+                type: "toolCall",
+                id: toolCall.id,
+                name: toolCall.name,
+                arguments: toolCall.args
+            });
         }
 
         // message end
-        const stopReason = tool ? "toolUse" : "stop";
-        const rawStopReason = tool ? "tool_calls" : "stop";
+        const stopReason = toolCalls.length > 0 ? "toolUse" : "stop";
+        const rawStopReason = toolCalls.length > 0 ? "tool_calls" : "stop";
         const message = {
             role: "assistant",
             content: content,
@@ -359,7 +364,7 @@ export class MockPiProcess {
         this.agentMessages.push(message);
         this.sessionMessages.push(message);
 
-        return toolCallId;
+        return toolCalls.map((toolCall) => toolCall.id);
     }
 
     toolExecute(toolCallId, toolName, toolArgs, toolResult) {
@@ -511,16 +516,14 @@ export class MockPiProcess {
                 if (index > 0) {
                     this.turnStart();
                 }
-                if (Object.hasOwn(turnStep, "tool")) {
-                    const tool = turnStep.tool;
-                    const toolCallId = this.think({
-                        thinkText: turnStep.think,
-                        messageText: turnStep.text,
-                        tool: { name: tool.name, args: tool.args }
-                    });
-                    this.toolExecute(toolCallId, tool.name, tool.args, tool.result);
-                } else {
-                    this.think({ thinkText: turnStep.think, messageText: turnStep.text });
+                const tools = turnStep.tools ?? [];
+                const toolCallIds = this.think({
+                    thinkText: turnStep.think,
+                    messageText: turnStep.text,
+                    tools
+                });
+                for (let i = 0; i < tools.length; i++) {
+                    this.toolExecute(toolCallIds[i], tools[i].name, tools[i].args, tools[i].result);
                 }
                 this.endTurn();
             });
