@@ -195,7 +195,7 @@ test("rpc scenario multi-tool test", async (t) => {
 });
 
 test("settle", async (t) => {
-    const scenario = JSON.parse(readFileSync("test/scenarios/two-messages.json", "utf8"));
+    const scenario = JSON.parse(readFileSync("test/scenarios/settle.json", "utf8"));
     const testRunner = new TestRunner(t);
     testRunner.spawnRpcProcess();
     await testRunner.runScenario(scenario);

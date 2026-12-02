@@ -1,5 +1,5 @@
 {
-    "name": "two-messages",
+    "name": "settle",
     "steps": [
         {
             "from": "test",
