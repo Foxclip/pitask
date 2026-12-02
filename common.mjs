@@ -1,6 +1,15 @@
 import EventEmitter, { once } from "node:events";
 import { ChunkProcessor } from "./chunk_processor.mjs";
 
+export function limitString(str, max_size) {
+    let result = str;
+    if (str && max_size > 3 && str.length > max_size) {
+        result = str.substring(0, max_size - 3);
+        result += "...";
+    }
+    return result;
+}
+
 export function generateRandomString(length = 10) {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     let result = '';

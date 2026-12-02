@@ -2,7 +2,7 @@ import { spawn } from 'child_process';
 import { FileLogger } from './file_logger.mjs';
 import { EventEmitter } from 'events';
 import { ChunkProcessor } from './chunk_processor.mjs';
-import { rpcCall } from './common.mjs';
+import { rpcCall, limitString } from './common.mjs';
 
 export class Session {
 
@@ -39,15 +39,6 @@ export class Session {
     excludeTools = [
         "ask_user_question"
     ];
-
-    limitString(str, max_size) {
-        let result = str;
-        if (str && max_size > 3 && str.length > max_size) {
-            result = str.substring(0, max_size - 3);
-            result += "...";
-        }
-        return result;
-    }
 
     constructor(sessionType, terminalLogger, fileLogger, excludeTools) {
 
@@ -123,13 +114,13 @@ export class Session {
             const argName = Object.keys(record.args)[0];
             const argValue = record.args[argName];
             const toolStr = `[${this.sessionType}]: ${toolName}: ${argName}: ${argValue}`;
-            const toolStrLimited = this.limitString(toolStr, this.TOOL_MAX_LINE_SIZE);
+            const toolStrLimited = limitString(toolStr, this.TOOL_MAX_LINE_SIZE);
             this.terminalLogger.logNormal(toolStrLimited);
         } else {
             this.terminalLogger.logNormal(`[${this.sessionType}]: ${toolName}:`);
             for (const [key, value] of Object.entries(record.args)) {
                 const commandStr = `    ${key}: ${value}`;
-                const commandStrLimited = this.limitString(commandStr, this.TOOL_MAX_LINE_SIZE);
+                const commandStrLimited = limitString(commandStr, this.TOOL_MAX_LINE_SIZE);
                 this.terminalLogger.logNormal(commandStrLimited);
             }
         }
