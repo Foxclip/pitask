@@ -1,4 +1,5 @@
 import { spawn } from 'child_process';
+import { fileURLToPath } from 'node:url';
 import { FileLogger } from './file_logger.mjs';
 import { EventEmitter } from 'events';
 import { ChunkProcessor } from './chunk_processor.mjs';
@@ -49,15 +50,23 @@ export class Session {
             this.excludeTools = excludeTools;
         }
 
-        // start the Pi process in RPC mode
-        this.piProcess = spawn(
-            'pi',
-            [
-                '--mode', 'rpc',
-                '--exclude-tools', this.excludeTools.join(","),
-            ],
-            { stdio: ['pipe', 'pipe', 'inherit'] } // stdout is for protocol, stderr goes to console 
-        );
+        if (process.env.PITASK_MOCK_PI) {
+            const mockPiPath = fileURLToPath(new URL('./mock-pi.mjs', import.meta.url));
+            this.piProcess = spawn(
+                process.execPath,
+                [mockPiPath],
+                { stdio: ['pipe', 'pipe', 'inherit'] }
+            );
+        } else {
+            this.piProcess = spawn(
+                'pi',
+                [
+                    '--mode', 'rpc',
+                    '--exclude-tools', this.excludeTools.join(","),
+                ],
+                { stdio: ['pipe', 'pipe', 'inherit'] }
+            );
+        }
         if (!this.piProcess.stdin || !this.piProcess.stdout) {
             throw new Error(`Failed to initialize ${this.sessionType} process streams.`);
         }
