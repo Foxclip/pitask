@@ -6,7 +6,7 @@ import { rpcCall, withTimeout, isSubset } from "../common.mjs";
 import { readFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 
-const rpcCallTimeoutMs = 1000;
+const rpcCallTimeoutMs = 100;
 
 class TestRunner {
 
