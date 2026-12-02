@@ -447,6 +447,10 @@ export class MockPiProcess {
         this.turnToolResults.push(toolResultMessage);
     }
 
+    turnStart() {
+        this.writeObj({ type: "turn_start" });
+    }
+
     endTurn() {
         this.writeObj({
             type: "turn_end",
@@ -501,17 +505,27 @@ export class MockPiProcess {
         for (const step of mockSteps) {
             const record = await withTimeout(this.waitForMessage(step.on.message), rpcTimeoutMs);
             this.promptResponse(record.id, record.message);
-            for (const turnStep of step.turn) {
+            step.turn.forEach((turnStep, index) => {
+                // The first turn's turn_start is emitted by promptResponse (it must
+                // precede the user message)
+                if (index > 0) {
+                    this.turnStart();
+                }
                 if (Object.hasOwn(turnStep, "tool")) {
                     const tool = turnStep.tool;
-                    const toolCallId = this.think({ thinkText: turnStep.think, tool: { name: tool.name, args: tool.args }});
+                    const toolCallId = this.think({
+                        thinkText: turnStep.think,
+                        messageText: turnStep.text,
+                        tool: { name: tool.name, args: tool.args }
+                    });
                     this.toolExecute(toolCallId, tool.name, tool.args, tool.result);
                 } else {
                     this.think({ thinkText: turnStep.think, messageText: turnStep.text });
                 }
                 this.endTurn();
-            }
-            this.end();
+            });
+            this.endAgent();
+            this.settle();
         }
     }
 

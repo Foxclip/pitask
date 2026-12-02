@@ -24,6 +24,14 @@
                 { "wait": { "type": "tool_execution_update" }, "compare": { "toolName": "bash" } },
                 { "wait": { "type": "tool_execution_end" }, "compare": { "toolName": "bash", "isError": false } },
                 { "wait": { "type": "message_end" }, "compare": { "message": { "role": "toolResult", "toolName": "bash" } } },
+                { "wait": { "type": "turn_end" } },
+                { "wait": { "type": "turn_start" } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "stopReason": "toolUse" } } },
+                { "wait": { "type": "tool_execution_start" }, "compare": { "toolName": "bash", "args": { "command": "ls -la" } } },
+                { "wait": { "type": "tool_execution_update" }, "compare": { "toolName": "bash" } },
+                { "wait": { "type": "tool_execution_end" }, "compare": { "toolName": "bash", "isError": false } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "toolResult", "toolName": "bash" } } },
+                { "wait": { "type": "turn_end" } },
                 { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "stopReason": "stop" } } },
                 { "wait": { "type": "turn_end" } },
                 { "wait": { "type": "agent_end" } },
@@ -34,10 +42,8 @@
             "from": "mock",
             "on": { "type": "prompt", "message": "Hello tool" },
             "turn": [
-                {
-                    "think": "I should list the directory",
-                    "tool": { "name": "bash", "args": { "command": "ls" }, "result": "line1\nline2" }
-                },
+                { "think": "I should list the directory", "tool": { "name": "bash", "args": { "command": "ls" }, "result": "line1\nline2" } },
+                { "think": "Let me get a detailed listing", "text": "Here are the contents. Let me also check the details.", "tool": { "name": "bash", "args": { "command": "ls -la" }, "result": "dir1\ndir2\nfile.txt" } },
                 { "think": "The command finished", "text": "Here is the result." }
             ]
         }

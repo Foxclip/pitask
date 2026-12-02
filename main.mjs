@@ -67,4 +67,5 @@ copyFileSync(taskPath, `${runDir}/TASK.md`);
 const run = new Run(runDir, taskPath, judgeCycleTime);
 await run.launch();
 
+// TODO: add test scenario with multiple tool calls in one message
 // TODO: don't quit Worker on settle, summon Judge instead
