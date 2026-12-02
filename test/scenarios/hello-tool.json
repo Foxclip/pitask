@@ -1,0 +1,51 @@
+{
+    "name": "hello-tool",
+    "steps": [
+        {
+            "from": "test",
+            "rpc": { "type": "get_state" },
+            "expect": {
+                "sessionId": "session-id",
+                "sessionFile": "/path/to/file.jsonl",
+                "model": { "id": "Qwen3.8-27B-UD-Q3_K_XL" }
+            }
+        },
+        {
+            "from": "test",
+            "rpc": { "type": "prompt", "message": "Hello tool" },
+            "expect": { "disposition": "started" },
+            "events": [
+                { "wait": { "type": "agent_start" } },
+                { "wait": { "type": "turn_start" } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "system" } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "user" } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "stopReason": "toolUse" } } },
+                { "wait": { "type": "tool_execution_start" }, "compare": { "toolName": "bash", "args": { "command": "ls" } } },
+                { "wait": { "type": "tool_execution_update" }, "compare": { "toolName": "bash" } },
+                { "wait": { "type": "tool_execution_end" }, "compare": { "toolName": "bash", "isError": false } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "toolResult", "toolName": "bash" } } },
+                { "wait": { "type": "turn_end" } },
+                { "wait": { "type": "turn_start" } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "stopReason": "toolUse" } } },
+                { "wait": { "type": "tool_execution_start" }, "compare": { "toolName": "bash", "args": { "command": "ls -la" } } },
+                { "wait": { "type": "tool_execution_update" }, "compare": { "toolName": "bash" } },
+                { "wait": { "type": "tool_execution_end" }, "compare": { "toolName": "bash", "isError": false } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "toolResult", "toolName": "bash" } } },
+                { "wait": { "type": "turn_end" } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "stopReason": "stop" } } },
+                { "wait": { "type": "turn_end" } },
+                { "wait": { "type": "agent_end" } },
+                { "wait": { "type": "agent_settled" }, "compare": { "aborted": false } }
+            ]
+        },
+        {
+            "from": "mock",
+            "on": { "type": "prompt", "message": "Hello tool" },
+            "turn": [
+                { "think": "I should list the directory", "tools": [ { "name": "bash", "args": { "command": "ls" }, "result": "line1\nline2" } ] },
+                { "think": "Let me get a detailed listing", "text": "Here are the contents. Let me also check the details.", "tools": [ { "name": "bash", "args": { "command": "ls -la" }, "result": "dir1\ndir2\nfile.txt" } ] },
+                { "think": "The command finished", "text": "Here is the result." }
+            ]
+        }
+    ]
+}

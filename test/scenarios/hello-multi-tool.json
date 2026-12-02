@@ -1,0 +1,68 @@
+{
+    "name": "hello-multi-tool",
+    "steps": [
+        {
+            "from": "test",
+            "rpc": { "type": "prompt", "message": "Hello multi-tool" },
+            "expect": { "disposition": "started" },
+            "events": [
+                { "wait": { "type": "agent_start" } },
+                { "wait": { "type": "turn_start" } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "system" } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "user" } } },
+                { "wait": { "type": "message_update", "assistantMessageEvent": { "type": "toolcall_start" } }, "compare": { "assistantMessageEvent": { "contentIndex": 1, "toolName": "bash" } } },
+                { "wait": { "type": "message_update", "assistantMessageEvent": { "type": "toolcall_start" } }, "compare": { "assistantMessageEvent": { "contentIndex": 2, "toolName": "bash" } } },
+                {
+                    "wait": { "type": "message_end" },
+                    "compare": {
+                        "message": {
+                            "role": "assistant",
+                            "stopReason": "toolUse",
+                            "content": [
+                                { "type": "thinking" },
+                                { "type": "toolCall", "name": "bash", "arguments": { "command": "ls" } },
+                                { "type": "toolCall", "name": "bash", "arguments": { "command": "ls -la" } }
+                            ]
+                        }
+                    }
+                },
+                { "wait": { "type": "tool_execution_start" }, "compare": { "toolName": "bash", "args": { "command": "ls" } } },
+                { "wait": { "type": "tool_execution_update" }, "compare": { "toolName": "bash" } },
+                { "wait": { "type": "tool_execution_end" }, "compare": { "toolName": "bash", "isError": false } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "toolResult", "toolName": "bash", "content": [{ "type": "text", "text": "line1\nline2" }] } } },
+                { "wait": { "type": "tool_execution_start" }, "compare": { "toolName": "bash", "args": { "command": "ls -la" } } },
+                { "wait": { "type": "tool_execution_update" }, "compare": { "toolName": "bash" } },
+                { "wait": { "type": "tool_execution_end" }, "compare": { "toolName": "bash", "isError": false } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "toolResult", "toolName": "bash", "content": [{ "type": "text", "text": "dir1\ndir2\nfile.txt" }] } } },
+                {
+                    "wait": { "type": "turn_end" },
+                    "compare": {
+                        "toolResults": [
+                            { "toolName": "bash", "content": [{ "type": "text", "text": "line1\nline2" }] },
+                            { "toolName": "bash", "content": [{ "type": "text", "text": "dir1\ndir2\nfile.txt" }] }
+                        ]
+                    }
+                },
+                { "wait": { "type": "turn_start" } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "stopReason": "stop" } } },
+                { "wait": { "type": "turn_end" } },
+                { "wait": { "type": "agent_end" } },
+                { "wait": { "type": "agent_settled" }, "compare": { "aborted": false } }
+            ]
+        },
+        {
+            "from": "mock",
+            "on": { "type": "prompt", "message": "Hello multi-tool" },
+            "turn": [
+                {
+                    "think": "I should list the directory and also get a detailed listing",
+                    "tools": [
+                        { "name": "bash", "args": { "command": "ls" }, "result": "line1\nline2" },
+                        { "name": "bash", "args": { "command": "ls -la" }, "result": "dir1\ndir2\nfile.txt" }
+                    ]
+                },
+                { "think": "Both commands finished", "text": "Here is the result." }
+            ]
+        }
+    ]
+}

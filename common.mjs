@@ -10,6 +10,50 @@ export function generateRandomString(length = 10) {
     return result;
 }
 
+export function isSubset(a, b, throwOnMismatch = false) {
+    return _isSubset(a, b, "", throwOnMismatch);
+}
+
+function _isSubset(a, b, parentChain = "", throwOnMismatch) {
+    if (a == null) {
+        return true;
+    }
+    if (Array.isArray(a) && Array.isArray(b)) {
+        return a.every(itemA => {
+            // candidate scan must be non-throwing, otherwise the first non-matching
+            // element would abort the scan before later elements are tried
+            const matched = b.some(itemB => _isSubset(itemA, itemB, parentChain, false));
+            if (!matched && throwOnMismatch) {
+                throw new Error(`Mismatch at ${parentChain}: no array element matches ${JSON.stringify(itemA)}`);
+            }
+            return matched;
+        });
+    }
+    if (b != null && typeof a === "object" && typeof b === "object") {
+        return Object.keys(a).every(key => {
+            const parentChainCopy = `${parentChain}/${key}`;
+            if (!Object.prototype.hasOwnProperty.call(b, key)) {
+                if (throwOnMismatch) {
+                    throw new Error(`Missing key ${key} at ${parentChainCopy}`);
+                } else {
+                    return false;
+                }
+            }
+            return _isSubset(a[key], b[key], parentChainCopy, throwOnMismatch);
+        });
+    } else {
+        if (Object.is(a, b)) {
+            return true;
+        } else {
+            if (throwOnMismatch) {
+                throw new Error(`Mismatch at ${parentChain}: ${a}/${b}`);
+            } else {
+                return false;
+            }
+        }
+    }
+}
+
 export function withTimeout(promise, ms, label) {
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
