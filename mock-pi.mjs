@@ -176,7 +176,7 @@ export class MockPiProcess {
         this.sessionMessages.push(userMessage);
     }
 
-    steerResponse(id, message) {
+    emitSteerResponse(id, message) {
         this.writeObj({
             type: "queue_update",
             steering: [message],
@@ -189,8 +189,29 @@ export class MockPiProcess {
             success: true,
             data: { disposition: "queued" }
         });
+    }
+
+    steerResponse(id, message) {
+        this.emitSteerResponse(id, message);
         this.writeObj({ type: "agent_start" });
         this.writeObj({ type: "turn_start" });
+        this.writeObj({
+            type: "queue_update",
+            steering: [],
+            followUp: []
+        });
+        this.emitUserMessage(message);
+    }
+
+    // Steer while the agent is already running: no new agent_start/turn_start,
+    // the run just continues; delivery happens via consumeSteering on a turn
+    steerResponseBusy(id, message) {
+        this.emitSteerResponse(id, message);
+    }
+
+    consumeSteering(message) {
+        // pi clears the queue before emitting the user message, so the
+        // empty queue_update precedes it
         this.writeObj({
             type: "queue_update",
             steering: [],
@@ -543,11 +564,20 @@ export class MockPiProcess {
             } else {
                 throw new Error(`Unknown record type: ${step.on.type}`);
             }
-            step.turn.forEach((turnStep, index) => {
-                // The first turn's turn_start is emitted by promptResponse (it must
-                // precede the user message)
-                if (index > 0) {
+            let turnIndex = 0;
+            for (const turnStep of step.turn) {
+                if (turnStep.awaitSteer) {
+                    const steerRecord = await withTimeout(this.waitForRecord(turnStep.awaitSteer), rpcTimeoutMs);
+                    this.steerResponseBusy(steerRecord.id, steerRecord.message);
+                    continue;
+                }
+                if (turnIndex > 0) {
                     this.turnStart();
+                }
+                turnIndex++;
+                // Deliver a steering message queued earlier at this turn's start
+                if (turnStep.consumeSteering) {
+                    this.consumeSteering(turnStep.consumeSteering);
                 }
                 const tools = turnStep.tools ?? [];
                 const toolCallIds = this.think({
@@ -559,7 +589,7 @@ export class MockPiProcess {
                     this.toolExecute(toolCallIds[i], tools[i].name, tools[i].args, tools[i].result);
                 }
                 this.endTurn();
-            });
+            }
             this.endAgent();
             this.settle();
         }

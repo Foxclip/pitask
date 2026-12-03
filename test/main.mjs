@@ -208,3 +208,10 @@ test("steer test", async (t) => {
     await testRunner.runScenario(scenario);
 });
 
+test("steer-busy test", async (t) => {
+    const scenario = JSON.parse(readFileSync("test/scenarios/steer-busy.json", "utf8"));
+    const testRunner = new TestRunner(t);
+    testRunner.spawnRpcProcess();
+    await testRunner.runScenario(scenario);
+});
+
