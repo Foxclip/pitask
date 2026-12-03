@@ -55,7 +55,12 @@ export class Session {
             this.piProcess = spawn(
                 process.execPath,
                 [mockPiPath],
-                { stdio: ['pipe', 'pipe', 'inherit'] }
+                {
+                    // tells the mock which process it is, so a shared scenario file
+                    // can address steps per process ("role" field)
+                    env: { ...process.env, PITASK_MOCK_ROLE: this.sessionType },
+                    stdio: ['pipe', 'pipe', 'inherit']
+                }
             );
         } else {
             this.piProcess = spawn(

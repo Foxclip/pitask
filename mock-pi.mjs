@@ -1,4 +1,5 @@
 import EventEmitter from "node:events";
+import { readFileSync } from "node:fs";
 import { ChunkProcessor } from "./chunk_processor.mjs";
 import { generateRandomString, withTimeout, isSubset } from "./common.mjs";
 import { pathToFileURL } from "node:url";
@@ -584,9 +585,18 @@ export class MockPiProcess {
 
     async runScenario(scenario) {
         this.scenarioMode = true;
-        const mockSteps = scenario.steps.filter((step) => step.from === "mock");
+        // one scenario file can serve several mock processes (the Worker and the
+        // Judge in the launch test): each process waits only for the steps whose
+        // role matches its own (set by session.mjs via PITASK_MOCK_ROLE);
+        // harness-driven mocks have no role and get steps without one
+        const role = process.env.PITASK_MOCK_ROLE;
+        const mockSteps = scenario.steps.filter((step) =>
+            step.from === "mock" && (step.role ?? null) === (role ?? null));
+        if (mockSteps.length === 0) {
+            throw new Error(`no scenario steps for role ${role ?? "<none>"}`);
+        }
         for (const step of mockSteps) {
-            const record = await withTimeout(this.waitForRecord(step.on), rpcTimeoutMs);
+            const record = await withTimeout(this.waitForRecord(step.on), rpcTimeoutMs, `waiting for scenario step ${JSON.stringify(step.on)}`);
             if (step.on.type === "prompt") {
                 this.promptResponse(record.id, record.message);
             } else if (step.on.type === "steer") {
@@ -634,7 +644,22 @@ export class MockPiProcess {
 
 }
 
-// CLI mode: run as a standalone mock pi rpc process
+// CLI mode: run as a standalone mock pi rpc process.
+// PITASK_MOCK_SCENARIO (a scenario file path) lets processes spawned outside
+// the test harness (e.g. by main.mjs in the launch tests) run scenarios too;
+// PITASK_MOCK_ROLE (set by session.mjs) names the process (Worker/Judge) so a
+// shared scenario file can address its steps per process
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const mock = new MockPiProcess();
+    const scenarioPath = process.env.PITASK_MOCK_SCENARIO;
+    if (scenarioPath) {
+        const scenario = JSON.parse(readFileSync(scenarioPath, "utf8"));
+        // fail loudly on a missing step or empty role: the parent is blocked in
+        // an RPC call, so the mock must die — process.exit, not just exitCode,
+        // because the open stdin pipe would otherwise keep the process alive
+        mock.runScenario(scenario).catch((err) => {
+            process.stderr.write(`scenario error: ${err.message}\n`);
+            process.exit(1);
+        });
+    }
 }

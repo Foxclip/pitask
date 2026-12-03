@@ -229,13 +229,14 @@ test("new-session test", async (t) => {
     await testRunner.runScenario(scenario);
 });
 
-test("main.mjs launch test", async (t) => {
-    // launch main.mjs end-to-end with mock pi and --cycle 0 (no Judge)
+// spawns main.mjs in a temp dir with mock pi, waits for it to exit, checks the
+// run dir skeleton, and returns { workDir, runDir, meta } for further assertions
+async function launchMain(t, args, extraEnv) {
     const workDir = mkdtempSync(path.join(os.tmpdir(), "pitask-main-test-"));
     writeFileSync(path.join(workDir, "TASK.md"), "test task");
-    const proc = spawn("node", [mainPath, "--cycle", "0"], {
+    const proc = spawn("node", [mainPath, ...args], {
         cwd: workDir,
-        env: { ...process.env, PITASK_MOCK_PI: "1" },
+        env: { ...process.env, PITASK_MOCK_PI: "1", ...extraEnv },
         stdio: ["ignore", "inherit", "inherit"]
     });
     t.after(() => proc.kill());
@@ -260,9 +261,15 @@ test("main.mjs launch test", async (t) => {
 
     // metadata and task file
     const meta = JSON.parse(readFileSync(path.join(runDir, "meta.json"), "utf8"));
-    assert.strictEqual(meta.judgeCycleTime, "0");
     assert.strictEqual(meta.taskPath, path.join(workDir, "TASK.md"));
     assert.strictEqual(readFileSync(path.join(runDir, "TASK.md"), "utf8"), "test task");
+    return { workDir, runDir, meta };
+}
+
+test("main.mjs launch test", async (t) => {
+    // launch main.mjs end-to-end with mock pi and --cycle 0 (no Judge)
+    const { runDir, meta } = await launchMain(t, ["--cycle", "0"], {});
+    assert.strictEqual(meta.judgeCycleTime, "0");
 
     // Worker got the task, replied and settled
     const workerLog = readFileSync(path.join(runDir, "worker.log"), "utf8");
@@ -274,5 +281,34 @@ test("main.mjs launch test", async (t) => {
     const terminalLog = readFileSync(path.join(runDir, "terminal.log"), "utf8");
     assert.ok(terminalLog.includes("Starting Worker process..."), `worker was not started:\n${terminalLog}`);
     assert.ok(!terminalLog.includes("Judge"), `Judge ran:\n${terminalLog}`);
+});
+
+test("main.mjs launch judge test", async (t) => {
+    // same as the launch test, but with --cycle 1s: the judge timer starts right
+    // after the Worker's task prompt is sent (run.mjs launch()), so the Judge
+    // cycle fires about a second later, by which time the mock Worker has settled.
+    // Worker and Judge mocks both load the launch-judge scenario; the mock waits
+    // only for steps whose "role" field matches its own role (PITASK_MOCK_ROLE)
+    const scenarioPath = fileURLToPath(new URL("./scenarios/launch-judge.json", import.meta.url));
+    const { runDir, meta } = await launchMain(t, ["--cycle", "1s"], { PITASK_MOCK_SCENARIO: scenarioPath });
+    assert.strictEqual(meta.judgeCycleTime, "1s");
+
+    // Worker got the task, replied and settled
+    const workerLog = readFileSync(path.join(runDir, "worker.log"), "utf8");
+    assert.ok(workerLog.includes('"text":"Hi!"'), `worker did not reply:\n${workerLog}`);
+    assert.ok(workerLog.includes('"type":"agent_settled"'), `worker did not settle:\n${workerLog}`);
+
+    // Judge ran once: log exists, got the judge prompt, replied with a DECISION line and settled
+    const judgeLog = readFileSync(path.join(runDir, "judge.log"), "utf8");
+    assert.ok(judgeLog.includes("one cycle of the judge"), `judge did not get its prompt:\n${judgeLog}`);
+    assert.ok(judgeLog.includes('"text":"DECISION: OK"'), `judge did not reply with a DECISION line:\n${judgeLog}`);
+    assert.ok(judgeLog.includes('"type":"agent_settled"'), `judge did not settle:\n${judgeLog}`);
+
+    // verdict OK is the skip branch: recorded in the terminal log, no side effects
+    const terminalLog = readFileSync(path.join(runDir, "terminal.log"), "utf8");
+    assert.ok(terminalLog.includes("Starting Worker process..."), `worker was not started:\n${terminalLog}`);
+    assert.ok(terminalLog.includes("Starting Judge process..."), `judge was not started:\n${terminalLog}`);
+    assert.ok(terminalLog.includes("Judge verdict: OK"), `judge verdict was not recorded:\n${terminalLog}`);
+    assert.ok(terminalLog.includes("Shutting down Judge process..."), `judge was not shut down:\n${terminalLog}`);
 });
 
