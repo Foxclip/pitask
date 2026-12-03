@@ -3,10 +3,16 @@ import assert from "node:assert";
 import { spawn } from "node:child_process";
 import { ChunkProcessor } from "../chunk_processor.mjs";
 import { rpcCall, withTimeout, isSubset } from "../common.mjs";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, readdirSync, existsSync, rmSync } from "node:fs";
 import { EventEmitter } from "node:events";
+import path from "node:path";
+import os from "node:os";
+import { fileURLToPath } from "node:url";
+
+const mainPath = fileURLToPath(new URL("../main.mjs", import.meta.url));
 
 const rpcCallTimeoutMs = 100;
+const mainLaunchTimeoutMs = 10000;
 
 class TestRunner {
 
@@ -221,5 +227,52 @@ test("new-session test", async (t) => {
     const testRunner = new TestRunner(t);
     testRunner.spawnRpcProcess();
     await testRunner.runScenario(scenario);
+});
+
+test("main.mjs launch test", async (t) => {
+    // launch main.mjs end-to-end with mock pi and --cycle 0 (no Judge)
+    const workDir = mkdtempSync(path.join(os.tmpdir(), "pitask-main-test-"));
+    writeFileSync(path.join(workDir, "TASK.md"), "test task");
+    const proc = spawn("node", [mainPath, "--cycle", "0"], {
+        cwd: workDir,
+        env: { ...process.env, PITASK_MOCK_PI: "1" },
+        stdio: ["ignore", "inherit", "inherit"]
+    });
+    t.after(() => proc.kill());
+    t.after(() => rmSync(workDir, { recursive: true, force: true }));
+
+    const exitCode = await withTimeout(new Promise((resolve, reject) => {
+        proc.on("exit", (code, signal) => {
+            if (signal) {
+                reject(new Error(`main.mjs killed by signal ${signal}`));
+            } else {
+                resolve(code);
+            }
+        });
+        proc.on("error", (err) => reject(new Error(`main.mjs failed to start: ${err.message}`)));
+    }), mainLaunchTimeoutMs, "main.mjs launch");
+    assert.strictEqual(exitCode, 0);
+
+    // exactly one run dir was created
+    const runsDir = path.join(workDir, ".pitask", "runs");
+    assert.deepStrictEqual(readdirSync(runsDir), ["run1"]);
+    const runDir = path.join(runsDir, "run1");
+
+    // metadata and task file
+    const meta = JSON.parse(readFileSync(path.join(runDir, "meta.json"), "utf8"));
+    assert.strictEqual(meta.judgeCycleTime, "0");
+    assert.strictEqual(meta.taskPath, path.join(workDir, "TASK.md"));
+    assert.strictEqual(readFileSync(path.join(runDir, "TASK.md"), "utf8"), "test task");
+
+    // Worker got the task, replied and settled
+    const workerLog = readFileSync(path.join(runDir, "worker.log"), "utf8");
+    assert.ok(workerLog.includes('"text":"Hi!"'), `worker did not reply:\n${workerLog}`);
+    assert.ok(workerLog.includes('"type":"agent_settled"'), `worker did not settle:\n${workerLog}`);
+
+    // no Judge: no Judge log file, no Judge lines in terminal log
+    assert.ok(!existsSync(path.join(runDir, "judge.log")), "judge.log exists although Judge should not run");
+    const terminalLog = readFileSync(path.join(runDir, "terminal.log"), "utf8");
+    assert.ok(terminalLog.includes("Starting Worker process..."), `worker was not started:\n${terminalLog}`);
+    assert.ok(!terminalLog.includes("Judge"), `Judge ran:\n${terminalLog}`);
 });
 

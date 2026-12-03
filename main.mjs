@@ -7,6 +7,9 @@ const PITASK_DIR_NAME = ".pitask";
 
 function durationToSeconds(duration) {
     const str = duration.trim();
+    if (str === "0") {
+        return 0;
+    }
     const regex = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/i;
     const match = str.match(regex);
     if (!match || match[0] === '') {

@@ -158,7 +158,9 @@ export class Run {
             }
             return;
         }
-        this.setJudgeTimer(0); // for now fires once at the beginning
+        if (this.judgeCycleTime > 0) {
+            this.setJudgeTimer(this.judgeCycleTime);
+        }
     }
 
 }
