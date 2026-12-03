@@ -75,6 +75,7 @@ class TestRunner {
         return new Promise((resolve, reject) => {
             if (!records || records.length === 0) {
                 resolve();
+                return;
             }
             if (this.rpcProcess.exitCode !== null || this.rpcProcess.signalCode !== null) {
                 reject(new Error("Process already exited"));
@@ -162,7 +163,7 @@ test("rpc session path test", async (t) => {
     const sessionPath = (await rpcCall(testRunner.rpcProcess, {
         type: "get_state"
     }, rpcCallTimeoutMs)).sessionFile;
-    assert.strictEqual(sessionPath, "/path/to/file.jsonl");
+    assert.strictEqual(sessionPath, "/path/to/file-1.jsonl");
 });
 
 test("rpc prompt test", async (t) => {
@@ -210,6 +211,13 @@ test("steer test", async (t) => {
 
 test("steer-busy test", async (t) => {
     const scenario = JSON.parse(readFileSync("test/scenarios/steer-busy.json", "utf8"));
+    const testRunner = new TestRunner(t);
+    testRunner.spawnRpcProcess();
+    await testRunner.runScenario(scenario);
+});
+
+test("new-session test", async (t) => {
+    const scenario = JSON.parse(readFileSync("test/scenarios/new-session.json", "utf8"));
     const testRunner = new TestRunner(t);
     testRunner.spawnRpcProcess();
     await testRunner.runScenario(scenario);

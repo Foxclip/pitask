@@ -28,6 +28,9 @@ export class MockPiProcess {
     agentMessages = [];
     sessionMessages = [];
     userMessageCount = 0;
+    sessionCount = 1;
+    sessionId = `session-id-${this.sessionCount}`;
+    sessionFile = `/path/to/file-${this.sessionCount}.jsonl`;
     eventEmitter;
     chunkProcessor;
     scenarioMode = false;
@@ -79,10 +82,37 @@ export class MockPiProcess {
             this.steerResponse(record.id, record.message);
             this.think({ thinkText: defaultThinkText, messageText: defaultText });
             this.end();
+        } else if (record.type === "new_session") {
+            this.newSessionResponse(record.id, record.parentSession);
         } else if (record.type === "testScenario") {
             this.testScenarioResponse();
             this.runScenario(record.scenario);
         }
+    }
+
+    newSessionResponse(id, parentSession) {
+        if (parentSession !== undefined && parentSession !== this.sessionFile) {
+            throw new Error(`new_session parentSession mismatch: expected ${this.sessionFile}, got ${parentSession}`);
+        }
+        const previousSessionFile = this.sessionFile;
+        this.sessionCount++;
+        this.sessionId = `session-id-${this.sessionCount}`;
+        this.sessionFile = `/path/to/file-${this.sessionCount}.jsonl`;
+        this.userMessageCount = 0;
+        this.agentMessages.length = 0;
+        this.sessionMessages.length = 0;
+        this.writeObj({
+            type: "session_start",
+            reason: "new",
+            previousSessionFile
+        });
+        this.writeObj({
+            id: id,
+            type: "response",
+            command: "new_session",
+            success: true,
+            data: { cancelled: false }
+        });
     }
 
     testScenarioResponse() {
@@ -119,8 +149,8 @@ export class MockPiProcess {
                 isCompacting: false,
                 steeringMode: "all",
                 followUpMode: "one-at-a-time",
-                sessionId: "session-id",
-                sessionFile: "/path/to/file.jsonl",
+                sessionId: this.sessionId,
+                sessionFile: this.sessionFile,
                 autoCompactionEnabled: true,
                 messageCount: 0,
                 pendingMessageCount: 0
@@ -561,11 +591,18 @@ export class MockPiProcess {
                 this.promptResponse(record.id, record.message);
             } else if (step.on.type === "steer") {
                 this.steerResponse(record.id, record.message);
+            } else if (step.on.type === "new_session") {
+                this.newSessionResponse(record.id, record.parentSession);
+                continue;
+            } else if (step.on.type === "get_state") {
+                // response already sent from onDataArrive; just sync here
+                continue;
             } else {
                 throw new Error(`Unknown record type: ${step.on.type}`);
             }
+            const turns = step.turn ?? [];
             let turnIndex = 0;
-            for (const turnStep of step.turn) {
+            for (const turnStep of turns) {
                 if (turnStep.awaitSteer) {
                     const steerRecord = await withTimeout(this.waitForRecord(turnStep.awaitSteer), rpcTimeoutMs);
                     this.steerResponseBusy(steerRecord.id, steerRecord.message);

@@ -68,4 +68,5 @@ const run = new Run(runDir, taskPath, judgeCycleTime);
 await run.launch();
 
 // TODO: test newSession in MockPiProcess
+// TODO: Nudge automatically if Worker's last message contains only thinking
 // TODO: don't quit Worker on settle, summon Judge instead

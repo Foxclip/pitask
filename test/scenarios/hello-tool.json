@@ -5,8 +5,8 @@
             "from": "test",
             "rpc": { "type": "get_state" },
             "expect": {
-                "sessionId": "session-id",
-                "sessionFile": "/path/to/file.jsonl",
+                "sessionId": "session-id-1",
+                "sessionFile": "/path/to/file-1.jsonl",
                 "model": { "id": "Qwen3.8-27B-UD-Q3_K_XL" }
             }
         },

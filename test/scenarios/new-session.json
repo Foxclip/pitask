@@ -1,0 +1,71 @@
+{
+    "name": "new-session",
+    "steps": [
+        {
+            "from": "test",
+            "rpc": { "type": "prompt", "message": "Hello" },
+            "expect": { "disposition": "started" },
+            "events": [
+                { "wait": { "type": "agent_start" } },
+                { "wait": { "type": "turn_start" } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "system" } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "user", "content": [{ "type": "text", "text": "Hello" }] } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "content": [{ "type": "thinking", "thinking": "I need to say hi" }, { "type": "text", "text": "Hi!" }], "stopReason": "stop" } } },
+                { "wait": { "type": "turn_end" } },
+                { "wait": { "type": "agent_end" } },
+                { "wait": { "type": "agent_settled" }, "compare": { "aborted": false } }
+            ]
+        },
+        {
+            "from": "test",
+            "rpc": { "type": "new_session", "parentSession": "/path/to/file-1.jsonl" },
+            "expect": { "cancelled": false },
+            "events": [
+                { "wait": { "type": "session_start" }, "compare": { "reason": "new", "previousSessionFile": "/path/to/file-1.jsonl" } }
+            ]
+        },
+        {
+            "from": "test",
+            "rpc": { "type": "prompt", "message": "Hello again" },
+            "expect": { "disposition": "started" },
+            "events": [
+                { "wait": { "type": "agent_start" } },
+                { "wait": { "type": "turn_start" } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "system" } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "user", "content": [{ "type": "text", "text": "Hello again" }] } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "content": [{ "type": "thinking", "thinking": "I need to say hi again" }, { "type": "text", "text": "Hi again!" }], "stopReason": "stop" } } },
+                { "wait": { "type": "turn_end" } },
+                { "wait": { "type": "agent_end" } },
+                { "wait": { "type": "agent_settled" }, "compare": { "aborted": false } }
+            ]
+        },
+        {
+            "from": "test",
+            "rpc": { "type": "get_state" },
+            "expect": { "sessionId": "session-id-2", "sessionFile": "/path/to/file-2.jsonl" },
+            "events": []
+        },
+        {
+            "from": "mock",
+            "on": { "type": "prompt", "message": "Hello" },
+            "turn": [
+                { "think": "I need to say hi", "text": "Hi!" }
+            ]
+        },
+        {
+            "from": "mock",
+            "on": { "type": "new_session" }
+        },
+        {
+            "from": "mock",
+            "on": { "type": "prompt", "message": "Hello again" },
+            "turn": [
+                { "think": "I need to say hi again", "text": "Hi again!" }
+            ]
+        },
+        {
+            "from": "mock",
+            "on": { "type": "get_state" }
+        }
+    ]
+}
