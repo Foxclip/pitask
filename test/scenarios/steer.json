@@ -1,0 +1,50 @@
+{
+    "name": "steer",
+    "steps": [
+        {
+            "from": "test",
+            "rpc": { "type": "prompt", "message": "Hello" },
+            "expect": { "disposition": "started" },
+            "events": [
+                { "wait": { "type": "agent_start" } },
+                { "wait": { "type": "turn_start" } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "system" } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "user", "content": [{ "type": "text", "text": "Hello" }] } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "content": [{ "type": "thinking", "thinking": "I need to say hi" }, { "type": "text", "text": "Hi!" }], "stopReason": "stop" } } },
+                { "wait": { "type": "turn_end" } },
+                { "wait": { "type": "agent_end" } },
+                { "wait": { "type": "agent_settled" }, "compare": { "aborted": false } }
+            ]
+        },
+        {
+            "from": "test",
+            "rpc": { "type": "steer", "message": "Say goodbye" },
+            "expect": { "disposition": "queued" },
+            "events": [
+                { "wait": { "type": "queue_update" }, "compare": { "steering": ["Say goodbye"] } },
+                { "wait": { "type": "agent_start" } },
+                { "wait": { "type": "turn_start" } },
+                { "wait": { "type": "queue_update" }, "compare": { "steering": [] } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "user", "content": [{ "type": "text", "text": "Say goodbye" }] } } },
+                { "wait": { "type": "message_end" }, "compare": { "message": { "role": "assistant", "content": [{ "type": "thinking", "thinking": "I should say goodbye" }, { "type": "text", "text": "Goodbye!" }], "stopReason": "stop" } } },
+                { "wait": { "type": "turn_end" } },
+                { "wait": { "type": "agent_end" } },
+                { "wait": { "type": "agent_settled" }, "compare": { "aborted": false } }
+            ]
+        },
+        {
+            "from": "mock",
+            "on": { "type": "prompt", "message": "Hello" },
+            "turn": [
+                { "think": "I need to say hi", "text": "Hi!" }
+            ]
+        },
+        {
+            "from": "mock",
+            "on": { "type": "steer", "message": "Say goodbye" },
+            "turn": [
+                { "think": "I should say goodbye", "text": "Goodbye!" }
+            ]
+        }
+    ]
+}

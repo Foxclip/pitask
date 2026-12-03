@@ -75,6 +75,10 @@ export class MockPiProcess {
             this.promptResponse(record.id, record.message);
             this.think({ thinkText: defaultThinkText, messageText: defaultText });
             this.end();
+        } else if (record.type === "steer") {
+            this.steerResponse(record.id, record.message);
+            this.think({ thinkText: defaultThinkText, messageText: defaultText });
+            this.end();
         } else if (record.type === "testScenario") {
             this.testScenarioResponse();
             this.runScenario(record.scenario);
@@ -155,6 +159,10 @@ export class MockPiProcess {
             this.sessionMessages.push(systemMessage);
         }
 
+        this.emitUserMessage(message);
+    }
+
+    emitUserMessage(message) {
         let userMessage = {
             role: "user",
             content: [{ type: "text", text: message }],
@@ -166,6 +174,29 @@ export class MockPiProcess {
         this.userMessageCount++;
         this.agentMessages.push(userMessage);
         this.sessionMessages.push(userMessage);
+    }
+
+    steerResponse(id, message) {
+        this.writeObj({
+            type: "queue_update",
+            steering: [message],
+            followUp: []
+        });
+        this.writeObj({
+            id: id,
+            type: "response",
+            command: "steer",
+            success: true,
+            data: { disposition: "queued" }
+        });
+        this.writeObj({ type: "agent_start" });
+        this.writeObj({ type: "turn_start" });
+        this.writeObj({
+            type: "queue_update",
+            steering: [],
+            followUp: []
+        });
+        this.emitUserMessage(message);
     }
 
     think({ thinkText, tools = [], messageText }) {
@@ -500,16 +531,18 @@ export class MockPiProcess {
         });
     }
 
-    waitForMessage(message) {
-        return this.waitForRecord({ type: "prompt", message: message });
-    }
-
     async runScenario(scenario) {
         this.scenarioMode = true;
         const mockSteps = scenario.steps.filter((step) => step.from === "mock");
         for (const step of mockSteps) {
-            const record = await withTimeout(this.waitForMessage(step.on.message), rpcTimeoutMs);
-            this.promptResponse(record.id, record.message);
+            const record = await withTimeout(this.waitForRecord(step.on), rpcTimeoutMs);
+            if (step.on.type === "prompt") {
+                this.promptResponse(record.id, record.message);
+            } else if (step.on.type === "steer") {
+                this.steerResponse(record.id, record.message);
+            } else {
+                throw new Error(`Unknown record type: ${step.on.type}`);
+            }
             step.turn.forEach((turnStep, index) => {
                 // The first turn's turn_start is emitted by promptResponse (it must
                 // precede the user message)

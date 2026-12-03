@@ -170,7 +170,7 @@ test("rpc prompt test", async (t) => {
     testRunner.spawnRpcProcess();
     const messagePromise = testRunner.waitForSpecificMessage("Hi!");
     await testRunner.sendPrompt("Hello");
-    await withTimeout(messagePromise, rpcCallTimeoutMs, "waitForMessage");
+    await withTimeout(messagePromise, rpcCallTimeoutMs, testRunner.waitForSpecificMessage.name);
 });
 
 test("scenario test", async (t) => {
@@ -196,6 +196,13 @@ test("multi-tool test", async (t) => {
 
 test("settle test", async (t) => {
     const scenario = JSON.parse(readFileSync("test/scenarios/settle.json", "utf8"));
+    const testRunner = new TestRunner(t);
+    testRunner.spawnRpcProcess();
+    await testRunner.runScenario(scenario);
+});
+
+test("steer test", async (t) => {
+    const scenario = JSON.parse(readFileSync("test/scenarios/steer.json", "utf8"));
     const testRunner = new TestRunner(t);
     testRunner.spawnRpcProcess();
     await testRunner.runScenario(scenario);
