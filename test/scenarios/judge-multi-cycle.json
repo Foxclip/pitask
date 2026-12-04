@@ -1,0 +1,22 @@
+{
+    "name": "judge-multi-cycle",
+    "steps": [
+        {
+            "from": "mock",
+            "role": "Worker",
+            "on": { "type": "prompt", "message": "test task" },
+            "turn": [
+                { "think": "I need to say hi", "text": "Hi!" },
+                { "sleep": 2500 }
+            ]
+        },
+        {
+            "from": "mock",
+            "role": "Judge",
+            "on": { "type": "prompt" },
+            "turn": [
+                { "think": "The worker replied and the task is done", "text": "DECISION: OK" }
+            ]
+        }
+    ]
+}

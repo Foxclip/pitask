@@ -285,10 +285,12 @@ test("main.mjs launch test", async (t) => {
 
 test("main.mjs launch judge test", async (t) => {
     // same as the launch test, but with --cycle 1s: the judge timer starts right
-    // after the Worker's task prompt is sent (run.mjs launch()), so the Judge
-    // cycle fires about a second later, by which time the mock Worker has settled.
-    // Worker and Judge mocks both load the launch-judge scenario; the mock waits
-    // only for steps whose "role" field matches its own role (PITASK_MOCK_ROLE)
+    // after the Worker's task prompt is sent (run.mjs launch()) and refires every
+    // second while the Worker is alive. The mock Worker replies, then sleeps 1.5s
+    // without settling, so one Judge cycle runs (t=1s) while the Worker is busy,
+    // then the Worker settles before the next cycle and main.mjs exits. Worker and
+    // Judge mocks both load the launch-judge scenario; the mock waits only for
+    // steps whose "role" field matches its own role (PITASK_MOCK_ROLE)
     const scenarioPath = fileURLToPath(new URL("./scenarios/launch-judge.json", import.meta.url));
     const { runDir, meta } = await launchMain(t, ["--cycle", "1s"], { PITASK_MOCK_SCENARIO: scenarioPath });
     assert.strictEqual(meta.judgeCycleTime, "1s");
@@ -298,7 +300,7 @@ test("main.mjs launch judge test", async (t) => {
     assert.ok(workerLog.includes('"text":"Hi!"'), `worker did not reply:\n${workerLog}`);
     assert.ok(workerLog.includes('"type":"agent_settled"'), `worker did not settle:\n${workerLog}`);
 
-    // Judge ran once: log exists, got the judge prompt, replied with a DECISION line and settled
+    // Judge ran: log exists, got the judge prompt, replied with a DECISION line and settled
     const judgeLog = readFileSync(path.join(runDir, "judge.log"), "utf8");
     assert.ok(judgeLog.includes("one cycle of the judge"), `judge did not get its prompt:\n${judgeLog}`);
     assert.ok(judgeLog.includes('"text":"DECISION: OK"'), `judge did not reply with a DECISION line:\n${judgeLog}`);
@@ -310,5 +312,37 @@ test("main.mjs launch judge test", async (t) => {
     assert.ok(terminalLog.includes("Starting Judge process..."), `judge was not started:\n${terminalLog}`);
     assert.ok(terminalLog.includes("Judge verdict: OK"), `judge verdict was not recorded:\n${terminalLog}`);
     assert.ok(terminalLog.includes("Shutting down Judge process..."), `judge was not shut down:\n${terminalLog}`);
+});
+
+test("main.mjs launch judge multi-cycle test", async (t) => {
+    // the Judge timer refires every second while the Worker is alive (run.mjs
+    // setJudgeTimer). The mock Worker replies, then sleeps 2.5s without settling,
+    // so exactly two Judge cycles run (t=1s, t=2s), after which the Worker
+    // settles, the run ends and main.mjs exits. Worker and Judge mocks both load
+    // the judge-multi-cycle scenario; the mock waits only for steps whose "role"
+    // field matches its own role (PITASK_MOCK_ROLE)
+    const scenarioPath = fileURLToPath(new URL("./scenarios/judge-multi-cycle.json", import.meta.url));
+    const { runDir, meta } = await launchMain(t, ["--cycle", "1s"], { PITASK_MOCK_SCENARIO: scenarioPath });
+    assert.strictEqual(meta.judgeCycleTime, "1s");
+    const count = (haystack, needle) => haystack.split(needle).length - 1;
+
+    // Worker got the task, replied, stayed busy for the sleep, then settled
+    const workerLog = readFileSync(path.join(runDir, "worker.log"), "utf8");
+    assert.ok(workerLog.includes('"text":"Hi!"'), `worker did not reply:\n${workerLog}`);
+    assert.ok(workerLog.includes('"type":"agent_settled"'), `worker did not settle:\n${workerLog}`);
+
+    // exactly two Judge cycles ran: each got the judge prompt, replied with a
+    // DECISION line and settled
+    const judgeLog = readFileSync(path.join(runDir, "judge.log"), "utf8");
+    assert.strictEqual(count(judgeLog, "one cycle of the judge"), 2, `judge prompt count:\n${judgeLog}`);
+    assert.strictEqual(count(judgeLog, '"text":"DECISION: OK"'), 2, `judge verdict count:\n${judgeLog}`);
+    assert.strictEqual(count(judgeLog, '"type":"agent_settled"'), 2, `judge settled count:\n${judgeLog}`);
+
+    // verdict OK is the skip branch: recorded in the terminal log, no side effects
+    const terminalLog = readFileSync(path.join(runDir, "terminal.log"), "utf8");
+    assert.ok(terminalLog.includes("Starting Worker process..."), `worker was not started:\n${terminalLog}`);
+    assert.strictEqual(count(terminalLog, "Starting Judge process..."), 2, `judge start count:\n${terminalLog}`);
+    assert.strictEqual(count(terminalLog, "Judge verdict: OK"), 2, `verdict count:\n${terminalLog}`);
+    assert.strictEqual(count(terminalLog, "Shutting down Judge process..."), 2, `judge shutdown count:\n${terminalLog}`);
 });
 

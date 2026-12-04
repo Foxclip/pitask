@@ -6,7 +6,8 @@
             "role": "Worker",
             "on": { "type": "prompt", "message": "test task" },
             "turn": [
-                { "think": "I need to say hi", "text": "Hi!" }
+                { "think": "I need to say hi", "text": "Hi!" },
+                { "sleep": 1500 }
             ]
         },
         {

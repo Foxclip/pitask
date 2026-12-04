@@ -613,6 +613,10 @@ export class MockPiProcess {
             const turns = step.turn ?? [];
             let turnIndex = 0;
             for (const turnStep of turns) {
+                if (turnStep.sleep) {
+                    await new Promise((resolve) => setTimeout(resolve, turnStep.sleep));
+                    continue;
+                }
                 if (turnStep.awaitSteer) {
                     const steerRecord = await withTimeout(this.waitForRecord(turnStep.awaitSteer), rpcTimeoutMs);
                     this.steerResponseBusy(steerRecord.id, steerRecord.message);

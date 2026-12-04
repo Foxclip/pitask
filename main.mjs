@@ -70,6 +70,5 @@ copyFileSync(taskPath, `${runDir}/TASK.md`);
 const run = new Run(runDir, taskPath, judgeCycleTime);
 await run.launch();
 
-// TODO: add test that tests multiple Judge cycles
 // TODO: Nudge automatically if Worker's last message contains only thinking
 // TODO: don't quit Worker on settle, summon Judge instead
