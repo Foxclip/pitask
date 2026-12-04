@@ -10,6 +10,7 @@ export class Run {
     runDir;
     taskPath;
     worker;
+    activeJudge = null;
     judgeCycleTime;
     judgeTimer;
     terminalLogger;
@@ -29,9 +30,14 @@ export class Run {
 
     setJudgeTimer(cycleTime) {
         clearTimeout(this.judgeTimer);
-        this.judgeTimer = setTimeout(() => {
-            this.processJudgeCycle()
-                .catch(err => this.terminalLogger.logError(`Judge cycle error: ${err.message}`));
+        this.judgeTimer = setTimeout(async () => {
+            if (!this.worker.exited) {
+                await this.processJudgeCycle()
+                    .catch(err => this.terminalLogger.logError(`Judge cycle error: ${err.message}`));
+            }
+            if (!this.worker.exited) {
+                this.setJudgeTimer(cycleTime);
+            }
         }, cycleTime * 1000);
     }
 
@@ -39,6 +45,7 @@ export class Run {
         // start Judge process
         this.terminalLogger.logDim("Starting Judge process...");
         const judge = new Judge(this.terminalLogger, this.judgeFileLogger);
+        this.activeJudge = judge;
 
         // wait for it
         let verdict;
@@ -83,6 +90,7 @@ export class Run {
         if (!judge.exited) {
             judge.killProcess();
         }
+        this.activeJudge = null;
 
         // act on verdict
         if (verdict) {
@@ -147,6 +155,12 @@ export class Run {
         this.terminalLogger.logDim("Starting Worker process...");
         const taskText = readFileSync(this.taskPath, "utf8");
         this.worker = new Worker(this.terminalLogger, this.workerFileLogger);
+        this.worker.eventEmitter.on("exit", (code) => {
+            clearTimeout(this.judgeTimer);
+            if (this.activeJudge) {
+                this.activeJudge.killProcess();
+            }
+        });
         try {
             await this.worker.start(taskText);
         } catch (error) {
