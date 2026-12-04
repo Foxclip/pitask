@@ -346,3 +346,44 @@ test("main.mjs launch judge multi-cycle test", async (t) => {
     assert.strictEqual(count(terminalLog, "Shutting down Judge process..."), 2, `judge shutdown count:\n${terminalLog}`);
 });
 
+test("main.mjs launch judge nudge test", async (t) => {
+    // Judge NUDGE verdict: the Judge mock writes NUDGE-1.md into the run
+    // directory and replies "DECISION: NUDGE: ...". run.mjs then reads the
+    // file and delivers its content to the Worker — the Worker is still busy
+    // (not settled), so it goes in as a steer. The Worker mock stays busy
+    // (reply, sleep, await steer), takes the steer, then settles, the run
+    // ends and main.mjs exits. Worker and Judge mocks both load the
+    // judge-nudge scenario; the mock waits only for steps whose "role" field
+    // matches its own role (PITASK_MOCK_ROLE)
+    const scenarioPath = fileURLToPath(new URL("./scenarios/judge-nudge.json", import.meta.url));
+    const { runDir, meta } = await launchMain(t, ["--cycle", "1s"], { PITASK_MOCK_SCENARIO: scenarioPath });
+    assert.strictEqual(meta.judgeCycleTime, "1s");
+
+    // the Judge mock wrote the nudge file into the run directory
+    const nudgeContent = "Stop re-running the failing command. Read its output and fix the root cause.";
+    const nudgeFile = path.join(runDir, "NUDGE-1.md");
+    assert.ok(existsSync(nudgeFile), "NUDGE-1.md was not written to the run directory");
+    assert.strictEqual(readFileSync(nudgeFile, "utf8"), nudgeContent);
+
+    // Worker got the task, replied, took the nudge as a steer and settled
+    const workerLog = readFileSync(path.join(runDir, "worker.log"), "utf8");
+    assert.ok(workerLog.includes('"text":"Hi!"'), `worker did not reply:\n${workerLog}`);
+    assert.ok(workerLog.includes(`"steering":["${nudgeContent}"]`), `worker did not get the nudge as a steer:\n${workerLog}`);
+    assert.ok(workerLog.includes('"type":"agent_settled"'), `worker did not settle:\n${workerLog}`);
+
+    // Judge got the prompt, wrote NUDGE-1.md, replied with the NUDGE verdict and settled
+    const judgeLog = readFileSync(path.join(runDir, "judge.log"), "utf8");
+    assert.ok(judgeLog.includes("one cycle of the judge"), `judge did not get its prompt:\n${judgeLog}`);
+    assert.ok(judgeLog.includes('"text":"DECISION: NUDGE: stop re-running the failing command, fix the root cause"'), `judge did not reply with a NUDGE verdict:\n${judgeLog}`);
+    assert.ok(judgeLog.includes('"type":"agent_settled"'), `judge did not settle:\n${judgeLog}`);
+
+    // the verdict was acted on: file content steered to the busy Worker
+    const terminalLog = readFileSync(path.join(runDir, "terminal.log"), "utf8");
+    assert.ok(terminalLog.includes("Starting Worker process..."), `worker was not started:\n${terminalLog}`);
+    assert.ok(terminalLog.includes("Starting Judge process..."), `judge was not started:\n${terminalLog}`);
+    assert.ok(terminalLog.includes("Judge verdict: NUDGE: stop re-running the failing command, fix the root cause"), `judge verdict was not recorded:\n${terminalLog}`);
+    assert.ok(terminalLog.includes("Sending steer message to Worker..."), `nudge was not sent as a steer:\n${terminalLog}`);
+    assert.ok(terminalLog.includes("Steer queued"), `steer was not queued:\n${terminalLog}`);
+    assert.ok(terminalLog.includes("Shutting down Judge process..."), `judge was not shut down:\n${terminalLog}`);
+});
+

@@ -1,0 +1,24 @@
+{
+    "name": "judge-nudge",
+    "steps": [
+        {
+            "from": "mock",
+            "role": "Worker",
+            "on": { "type": "prompt", "message": "test task" },
+            "turn": [
+                { "think": "I need to say hi", "text": "Hi!" },
+                { "sleep": 1000 },
+                { "awaitSteer": { "type": "steer" } }
+            ]
+        },
+        {
+            "from": "mock",
+            "role": "Judge",
+            "on": { "type": "prompt" },
+            "turn": [
+                { "writeFile": { "path": ".pitask/runs/run1/NUDGE-1.md", "content": "Stop re-running the failing command. Read its output and fix the root cause." } },
+                { "think": "The worker keeps re-running the same failing command", "text": "DECISION: NUDGE: stop re-running the failing command, fix the root cause" }
+            ]
+        }
+    ]
+}

@@ -1,5 +1,5 @@
 import EventEmitter from "node:events";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { ChunkProcessor } from "./chunk_processor.mjs";
 import { generateRandomString, withTimeout, isSubset } from "./common.mjs";
 import { pathToFileURL } from "node:url";
@@ -622,11 +622,14 @@ export class MockPiProcess {
                     this.steerResponseBusy(steerRecord.id, steerRecord.message);
                     continue;
                 }
+                if (turnStep.writeFile) {
+                    writeFileSync(turnStep.writeFile.path, turnStep.writeFile.content, "utf8");
+                    continue;
+                }
                 if (turnIndex > 0) {
                     this.turnStart();
                 }
                 turnIndex++;
-                // Deliver a steering message queued earlier at this turn's start
                 if (turnStep.consumeSteering) {
                     this.consumeSteering(turnStep.consumeSteering);
                 }
